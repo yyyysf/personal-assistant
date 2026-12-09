@@ -26,7 +26,7 @@
   <p class="footnote">生成于 {{ review.created_at|dt('%m-%d %H:%M') }} · 第 {{ review.week_start|d('%m-%d') }} 周</p>
   {% else %}
   <div class="empty">
-    <p>还没有本周复盘。点击下方按钮，AI 会汇总本周任务、学习、论文与资讯记录。</p>
+    <p>还没有本周复盘。点击下方按钮，AI 会汇总本周学习、论文、阅读与资讯记录。</p>
     <p class="muted">未配置 DeepSeek Key 时会生成基于统计的本地复盘。</p>
   </div>
   {% endif %}

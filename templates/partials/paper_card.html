@@ -4,19 +4,24 @@
   data-detail-url="/research/papers/{{ paper.id }}/detail"
   data-detail-title="论文详情">
   <div class="hover-actions">
-    <button class="icon-btn" type="button" title="编辑论文"
-            data-modal-url="/research/papers/{{ paper.id }}/edit" data-modal-title="编辑论文">✎</button>
-    <button class="icon-btn" type="button" title="删除论文"
+    <button class="icon-btn" type="button" title="编辑资料"
+            data-modal-url="/research/papers/{{ paper.id }}/edit" data-modal-title="编辑资料">✎</button>
+    <button class="icon-btn" type="button" title="删除资料"
             hx-post="/research/papers/{{ paper.id }}/delete" hx-swap="none"
-            hx-confirm="删除论文「{{ paper.display_title }}」？相关笔记也会一并删除。">✕</button>
+            hx-confirm="删除资料「{{ paper.display_title }}」？相关笔记也会一并删除。">✕</button>
   </div>
 
   <div class="paper-head">
     <div class="paper-head-main">
       <p class="paper-meta-line">
+        {% if paper.source == 'manual' %}
+        <span>{{ paper.source_label }}</span>
+        <span>添加 {{ paper.fetched_at|dt }}</span>
+        {% else %}
         <span>{{ paper.arxiv_id }}</span>
         <span>提交 {{ paper.published_at|d }}</span>
         <span>抓取 {{ paper.fetched_at|dt }}</span>
+        {% endif %}
       </p>
       <h3>
         <a href="{{ paper.url }}" target="_blank" rel="noopener">{{ paper.display_title }}</a>
@@ -27,6 +32,7 @@
       {% if paper.authors %}<p class="authors">{{ paper.authors }}</p>{% endif %}
     </div>
     <div class="paper-badges">
+      <span class="badge badge-muted">{{ paper.category_label }}</span>
       {% if paper.favorite %}<span class="badge badge-accent">★ 收藏</span>{% endif %}
       <span class="badge {{ 'badge-ok' if paper.read_status == 'read' else 'badge-muted' }}">
         {{ '已读' if paper.read_status == 'read' else '未读' }}
@@ -60,19 +66,21 @@
   </div>
 
   <div class="paper-actions">
+    {% if paper.source != 'manual' %}
     <form hx-post="/research/papers/{{ paper.id }}/zotero" hx-swap="none" hx-disabled-elt="find button">
       <button class="btn btn-tiny btn-primary" type="submit" {{ 'disabled' if paper.imported_to_zotero }}>
         {{ '已入 Zotero' if paper.imported_to_zotero else '导入 Zotero' }}
       </button>
     </form>
+    {% endif %}
     <form hx-post="/research/papers/{{ paper.id }}/read" hx-swap="none">
       <button class="btn btn-tiny" type="submit">{{ '标记未读' if paper.read_status == 'read' else '标记已读' }}</button>
     </form>
-    <button class="btn btn-tiny btn-ghost" type="button"
-            data-modal-url="/research/papers/{{ paper.id }}/notes/new" data-modal-title="新增阅读笔记">笔记</button>
     <form hx-post="/research/papers/{{ paper.id }}/favorite" hx-swap="none">
       <button class="btn btn-tiny btn-ghost" type="submit">{{ '取消收藏' if paper.favorite else '收藏' }}</button>
     </form>
+    {% if paper.url %}
     <a class="btn btn-tiny btn-ghost" href="{{ paper.url }}" target="_blank" rel="noopener">原文 ↗</a>
+    {% endif %}
   </div>
 </article>

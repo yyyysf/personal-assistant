@@ -45,12 +45,20 @@ class Settings(BaseSettings):
     rss_fetch_hour: int = 8
     rss_fetch_minute: int = 40
     arxiv_categories: str = "cs.AI"
-    arxiv_max_results: int = 20
+    arxiv_max_results: int = 10
     rss_feeds: str = (
         "https://arxiv.org/rss/cs.AI,"
         "https://huggingface.co/blog/feed.xml,"
         "https://hnrss.org/frontpage"
     )
+    news_hn_min_points: int = 80
+    news_hn_lookback_days: int = 3
+    news_hn_limit: int = 10
+    news_github_min_stars: int = 1000
+    news_github_active_days: int = 30
+    news_github_limit: int = 10
+    news_translate_limit: int = 15
+    news_analysis_limit: int = 5
 
     mcp_mode: str = "stdio"
     seed_demo_data: bool = True

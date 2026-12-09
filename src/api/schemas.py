@@ -1,64 +1,23 @@
 """API 请求体模型。"""
 
-from datetime import date, datetime
+from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-PRIORITIES = {"high", "medium", "low"}
-TASK_STATUSES = {"todo", "doing", "done"}
 BOOK_STATUSES = {"want", "reading", "finished"}
 CATEGORIES = {"video", "music"}
 POINT_STATUSES = {"want", "visited"}
 POINT_CATEGORIES = {"景点", "美食", "住宿", "交通", "商场", "娱乐"}
 
 
-class TaskCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
-    description: str = ""
-    priority: str = "medium"
-    tags: str = ""
-    status: str = "todo"
-    due_date: datetime | None = None
-    date_mode: str = "deadline"
-    planned_date: date | None = None
-    range_start: date | None = None
-    range_end: date | None = None
-    start_at: datetime | None = None
-    end_at: datetime | None = None
-
-    @field_validator("priority")
-    @classmethod
-    def check_priority(cls, value: str) -> str:
-        if value not in PRIORITIES:
-            raise ValueError("priority 只能是 high / medium / low")
-        return value
-
-    @field_validator("status")
-    @classmethod
-    def check_status(cls, value: str) -> str:
-        if value not in TASK_STATUSES:
-            raise ValueError("status 只能是 todo / doing / done")
-        return value
+class AgentChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
 
 
-class TaskUpdate(BaseModel):
-    title: str | None = Field(default=None, min_length=1, max_length=200)
-    description: str | None = None
-    priority: str | None = None
-    tags: str | None = None
-    status: str | None = None
-    due_date: datetime | None = None
-    date_mode: str | None = None
-    planned_date: date | None = None
-    range_start: date | None = None
-    range_end: date | None = None
-    start_at: datetime | None = None
-    end_at: datetime | None = None
-    archived: bool | None = None
-
-
-class PaperNoteCreate(BaseModel):
-    content: str = Field(min_length=1, max_length=5000)
+class AgentChatRequest(BaseModel):
+    messages: list[AgentChatMessage] = Field(min_length=1, max_length=20)
 
 
 class BookCreate(BaseModel):

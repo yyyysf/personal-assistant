@@ -6,7 +6,7 @@ from apscheduler.triggers.cron import CronTrigger
 from src.core.config import settings
 from src.core.db import SessionLocal
 from src.core.logging import get_logger
-from src.scheduler.fetchers import fetch_arxiv, fetch_rss
+from src.scheduler.fetchers import fetch_arxiv, fetch_news_daily
 from src.scheduler.review import generate_and_store_review
 
 logger = get_logger(__name__)
@@ -22,12 +22,12 @@ def _run_arxiv_job() -> None:
             logger.exception("arXiv 定时任务失败：%s", exc)
 
 
-def _run_rss_job() -> None:
+def _run_news_job() -> None:
     with SessionLocal() as db:
         try:
-            fetch_rss(db)
+            fetch_news_daily(db)
         except Exception as exc:
-            logger.exception("RSS 定时任务失败：%s", exc)
+            logger.exception("资讯定时任务失败：%s", exc)
 
 
 def _run_review_job() -> None:
@@ -62,14 +62,14 @@ def start_scheduler() -> BackgroundScheduler | None:
         misfire_grace_time=3600,
     )
     scheduler.add_job(
-        _run_rss_job,
+        _run_news_job,
         CronTrigger(
             hour=settings.rss_fetch_hour,
             minute=settings.rss_fetch_minute,
             timezone=settings.timezone,
         ),
-        id="rss_daily",
-        name="RSS 资讯每日聚合",
+        id="news_daily",
+        name="前沿资讯每日聚合",
         replace_existing=True,
         max_instances=1,
         coalesce=True,
@@ -87,7 +87,7 @@ def start_scheduler() -> BackgroundScheduler | None:
     scheduler.start()
     _scheduler = scheduler
     logger.info(
-        "定时任务已启动：论文 %s:%02d，RSS %s:%02d，周日 20:10 复盘",
+        "定时任务已启动：论文 %s:%02d，资讯 %s:%02d，周日 20:10 复盘",
         settings.arxiv_fetch_hour,
         settings.arxiv_fetch_minute,
         settings.rss_fetch_hour,

@@ -11,10 +11,8 @@ from src.models import (
     NewsDigest,
     NewsItem,
     Paper,
-    PaperNote,
     Place,
     ReadingNote,
-    Task,
     WeeklyReview,
 )
 
@@ -23,41 +21,7 @@ def _iso(value: Any) -> str | None:
     return value.isoformat() if value else None
 
 
-def task_to_dict(task: Task) -> dict:
-    return {
-        "id": task.id,
-        "title": task.title,
-        "description": task.description,
-        "status": task.status,
-        "priority": task.priority,
-        "tags": task.tag_list,
-        "date_mode": task.date_mode,
-        "date_label": task.date_label,
-        "due_date": _iso(task.due_date),
-        "planned_date": _iso(task.planned_date),
-        "range_start": _iso(task.range_start),
-        "range_end": _iso(task.range_end),
-        "start_at": _iso(task.start_at),
-        "end_at": _iso(task.end_at),
-        "duration_seconds": task.duration_seconds,
-        "progress": task.progress,
-        "completed_at": _iso(task.completed_at),
-        "archived": task.archived,
-        "created_at": _iso(task.created_at),
-    }
-
-
-def paper_note_to_dict(note: PaperNote) -> dict:
-    return {
-        "id": note.id,
-        "paper_id": note.paper_id,
-        "content": note.content,
-        "source": note.source,
-        "created_at": _iso(note.created_at),
-    }
-
-
-def paper_to_dict(paper: Paper, include_notes: bool = False) -> dict:
+def paper_to_dict(paper: Paper) -> dict:
     payload = {
         "id": paper.id,
         "arxiv_id": paper.arxiv_id,
@@ -76,9 +40,11 @@ def paper_to_dict(paper: Paper, include_notes: bool = False) -> dict:
         "zotero_item_key": paper.zotero_item_key,
         "tags": [tag for tag in paper.tags.split(",") if tag.strip()],
         "read_status": paper.read_status,
+        "category": paper.category,
+        "category_label": paper.category_label,
+        "source": paper.source,
+        "source_label": paper.source_label,
     }
-    if include_notes:
-        payload["notes"] = [paper_note_to_dict(note) for note in paper.notes]
     return payload
 
 
@@ -95,6 +61,11 @@ def news_to_dict(item: NewsItem) -> dict:
         "display_summary": item.display_summary,
         "comment_url": item.comment_url,
         "favorite": item.favorite,
+        "section": item.section,
+        "section_label": item.section_label,
+        "heat_score": item.heat_score,
+        "metrics": item.metrics_data,
+        "analysis": item.analysis_data,
         "published_at": _iso(item.published_at),
         "fetched_at": _iso(item.fetched_at),
         "digest_date": _iso(item.digest_date),
@@ -153,6 +124,7 @@ def learning_item_to_dict(item: LearningItem) -> dict:
         "resource_urls": item.resource_url_list,
         "status": item.status,
         "mastery": item.mastery,
+        "phase": item.phase,
         "scheduled_date": _iso(item.scheduled_date),
         "completed_at": _iso(item.completed_at),
         "created_at": _iso(item.created_at),
@@ -262,23 +234,21 @@ def _track_summary_to_dict(summary: dict | None) -> dict:
 
 def dashboard_to_dict(context: dict) -> dict:
     """把仪表盘上下文中的 ORM 对象与日期统一转换为 JSON 可序列化结构。"""
-    completion = context.get("completion") or {}
     focus = context.get("focus") or {}
     research = context.get("research") or {}
     reading = context.get("reading") or {}
     news = context.get("news") or {}
     travel = context.get("travel") or {}
-    todo = context.get("todo") or {}
-    todo_stats = dict(todo.get("stats") or {})
     review = context.get("review")
+    week = context.get("week_activity") or {}
 
     return {
         "stats": context.get("stats", {}),
-        "completion": {
-            "rate": completion.get("rate", 0),
-            "done": completion.get("done", 0),
-            "total": completion.get("total", 0),
-            "week_start": _iso(completion.get("week_start")),
+        "week_activity": {
+            "papers_read": week.get("papers_read", 0),
+            "learning_done": week.get("learning_done", 0),
+            "books_finished": week.get("books_finished", 0),
+            "week_start": _iso(week.get("week_start")),
         },
         "heatmap": [
             {**cell, "date": _iso(cell.get("date"))} for cell in context.get("heatmap", [])
@@ -286,10 +256,10 @@ def dashboard_to_dict(context: dict) -> dict:
         "month_label": context.get("month_label", ""),
         "rings": context.get("rings", []),
         "focus": {
-            "tasks": [task_to_dict(task) for task in focus.get("tasks") or []],
             "papers": [paper_to_dict(paper) for paper in focus.get("papers") or []],
             "video": _track_summary_to_dict(focus.get("video")),
             "music": _track_summary_to_dict(focus.get("music")),
+            "news": [news_to_dict(item) for item in focus.get("news") or []],
         },
         "research": {
             "papers": [paper_to_dict(paper) for paper in research.get("papers") or []],
@@ -312,11 +282,6 @@ def dashboard_to_dict(context: dict) -> dict:
             "journeys": [journey_to_dict(journey) for journey in travel.get("journeys") or []],
             "stats": travel.get("stats", {}),
         },
-        "todo": {
-            "today": [task_to_dict(task) for task in todo.get("today") or []],
-            "stats": todo_stats,
-        },
         "review": review_to_dict(review) if review else None,
         "generated_at": _iso(context.get("generated_at")),
-        "labels": context.get("labels", {}),
     }

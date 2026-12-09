@@ -2,12 +2,16 @@
 
 from src.core.db import Base
 from src.models.learning import LearningItem, LearningLog, LearningTrack
-from src.models.news import FeedSource, NewsDigest, NewsItem
+from src.models.news import (
+    NEWS_SECTION_LABELS,
+    NEWS_SECTIONS,
+    FeedSource,
+    NewsDigest,
+    NewsItem,
+)
 from src.models.reading import Book, ReadingNote
-from src.models.research import Paper, PaperNote
+from src.models.research import PAPER_CATEGORIES, PAPER_SOURCES, Paper
 from src.models.review import WeeklyReview
-from src.models.tag import DEFAULT_TAG_COLOR, Tag
-from src.models.task import DATE_MODES, Task
 from src.models.taxonomy import Category
 from src.models.travel import (
     CANDIDATE_STATUS_LABELS,
@@ -31,8 +35,6 @@ __all__ = [
     "Book",
     "CANDIDATE_STATUS_LABELS",
     "Category",
-    "DATE_MODES",
-    "DEFAULT_TAG_COLOR",
     "FeedSource",
     "LearningItem",
     "LearningLog",
@@ -43,6 +45,8 @@ __all__ = [
     "MOOD_LABELS",
     "Journey",
     "JourneyPlace",
+    "NEWS_SECTION_LABELS",
+    "NEWS_SECTIONS",
     "NewsDigest",
     "NewsItem",
     "POINT_CATEGORIES",
@@ -50,12 +54,11 @@ __all__ = [
     "POINT_CATEGORY_DEFAULT_COLOR",
     "POINT_STATUS_COLORS",
     "POINT_STATUS_LABELS",
+    "PAPER_CATEGORIES",
+    "PAPER_SOURCES",
     "Paper",
-    "PaperNote",
     "Place",
     "ReadingNote",
-    "Tag",
-    "Task",
     "TravelPlaceCandidate",
     "WeeklyReview",
 ]

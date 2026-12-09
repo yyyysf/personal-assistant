@@ -159,128 +159,89 @@
       };
     });
 
-    Alpine.data('tagFilter', function (selected, options, colors) {
+    Alpine.data('agentChat', function () {
       return {
-        selected: Array.isArray(selected) ? selected.slice() : [],
-        options: options || [],
-        colors: colors || {},
-        open: false,
-        colorFor: function (tag) {
-          return this.colors[(tag || '').toLowerCase()] || '#A9C7E8';
+        messages: [],
+        input: '',
+        loading: false,
+        error: '',
+        init: function () {
+          try {
+            var saved = JSON.parse(localStorage.getItem('agent-chat-history') || '[]');
+            if (Array.isArray(saved)) this.messages = saved.slice(-20);
+          } catch (e) {
+            this.messages = [];
+          }
+          var self = this;
+          this.$nextTick(function () { self.scrollToBottom(); });
         },
-        isSelected: function (tag) {
-          return this.selected.indexOf(tag) !== -1;
+        save: function () {
+          try {
+            localStorage.setItem(
+              'agent-chat-history',
+              JSON.stringify(this.messages.slice(-20))
+            );
+          } catch (e) {
+            // 隐私模式下 localStorage 可能不可用，忽略即可
+          }
         },
-        toggle: function (tag) {
-          var index = this.selected.indexOf(tag);
-          if (index === -1) this.selected.push(tag);
-          else this.selected.splice(index, 1);
-        }
-      };
-    });
+        scrollToBottom: function () {
+          var el = this.$refs.messages;
+          if (el) el.scrollTop = el.scrollHeight;
+        },
+        send: function () {
+          var text = this.input.trim();
+          if (!text || this.loading) return;
+          this.error = '';
+          this.messages.push({ role: 'user', content: text });
+          this.input = '';
+          this.loading = true;
+          this.save();
 
-    function pad(value) {
-      return value < 10 ? '0' + value : String(value);
-    }
-
-    function dateString(year, month, day) {
-      return year + '-' + pad(month + 1) + '-' + pad(day);
-    }
-
-    Alpine.data('calendarField', function (initial, withTime) {
-      var raw = initial || '';
-      var datePart = raw.length >= 10 ? raw.slice(0, 10) : '';
-      var timePart = raw.indexOf('T') > -1 ? raw.slice(11, 16) : '09:00';
-      var base = datePart ? new Date(datePart + 'T00:00:00') : new Date();
-      var weekdays = ['日', '一', '二', '三', '四', '五', '六'];
-      return {
-        value: datePart,
-        time: timePart,
-        withTime: !!withTime,
-        open: false,
-        viewYear: base.getFullYear(),
-        viewMonth: base.getMonth(),
-        get hiddenValue() {
-          if (!this.value) return '';
-          return this.withTime ? this.value + 'T' + this.time : this.value;
-        },
-        get display() {
-          if (!this.value) return '';
-          var parts = this.value.split('-');
-          var date = new Date(this.value + 'T00:00:00');
-          var text = parts[0] + '年' + parseInt(parts[1], 10) + '月' +
-            parseInt(parts[2], 10) + '日 周' + weekdays[date.getDay()];
-          return this.withTime ? text + ' ' + this.time : text;
-        },
-        get monthLabel() {
-          return this.viewYear + '年' + (this.viewMonth + 1) + '月';
-        },
-        get weeks() {
-          var first = new Date(this.viewYear, this.viewMonth, 1);
-          var offset = (first.getDay() + 6) % 7;
-          var start = new Date(this.viewYear, this.viewMonth, 1 - offset);
-          var now = new Date();
-          var today = dateString(now.getFullYear(), now.getMonth(), now.getDate());
-          var cells = [];
-          for (var i = 0; i < 42; i++) {
-            var current = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-            var iso = dateString(current.getFullYear(), current.getMonth(), current.getDate());
-            cells.push({
-              day: current.getDate(),
-              date: iso,
-              inMonth: current.getMonth() === this.viewMonth,
-              isToday: iso === today,
-              isSelected: iso === this.value
+          var self = this;
+          this.$nextTick(function () { self.scrollToBottom(); });
+          var history = this.messages
+            .filter(function (message) {
+              return message.role !== 'assistant' || message.source !== 'fallback';
+            })
+            .slice(-12)
+            .map(function (message) {
+              return { role: message.role, content: message.content };
             });
-          }
-          return cells;
-        },
-        toggle: function () {
-          if (!this.open && this.value) {
-            var parts = this.value.split('-');
-            this.viewYear = parseInt(parts[0], 10);
-            this.viewMonth = parseInt(parts[1], 10) - 1;
-          }
-          this.open = !this.open;
-        },
-        prevMonth: function () {
-          if (this.viewMonth === 0) {
-            this.viewMonth = 11;
-            this.viewYear -= 1;
-          } else {
-            this.viewMonth -= 1;
-          }
-        },
-        nextMonth: function () {
-          if (this.viewMonth === 11) {
-            this.viewMonth = 0;
-            this.viewYear += 1;
-          } else {
-            this.viewMonth += 1;
-          }
-        },
-        select: function (iso) {
-          this.value = iso;
-          if (!this.withTime) this.open = false;
-        },
-        pickToday: function () {
-          var now = new Date();
-          this.value = dateString(now.getFullYear(), now.getMonth(), now.getDate());
-          this.viewYear = now.getFullYear();
-          this.viewMonth = now.getMonth();
-          this.open = false;
+
+          fetch('/api/v1/agent/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ messages: history })
+          })
+            .then(function (response) { return response.json(); })
+            .then(function (payload) {
+              if (!payload.ok) throw new Error(payload.message || '请求失败');
+              self.messages.push({
+                role: 'assistant',
+                content: payload.data.answer,
+                source: payload.data.source
+              });
+              self.save();
+              self.$nextTick(function () { self.scrollToBottom(); });
+            })
+            .catch(function (err) {
+              self.error = err.message || '请求失败，请稍后重试';
+            })
+            .finally(function () {
+              self.loading = false;
+            });
         },
         clear: function () {
-          this.value = '';
-          this.open = false;
+          this.messages = [];
+          this.input = '';
+          this.error = '';
+          try {
+            localStorage.removeItem('agent-chat-history');
+          } catch (e) {
+            // 忽略隐私模式下的存储异常
+          }
         }
-      };
-    });
-
-    Alpine.data('datePicker', function (mode, modes) {
-      return {
-        mode: mode || 'deadline',
-        modes: modes || ['deadline', 'single', 'range']
       };
     });
 

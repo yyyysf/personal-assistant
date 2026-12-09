@@ -3,7 +3,7 @@
 import calendar
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from src.core.time_utils import (
@@ -26,12 +26,9 @@ from src.models import (
     Paper,
     Place,
     ReadingNote,
-    Task,
     WeeklyReview,
 )
 
-PRIORITY_LABELS = {"high": "高", "medium": "中", "low": "低"}
-STATUS_LABELS = {"todo": "待办", "doing": "进行中", "done": "已完成"}
 CATEGORY_LABELS = {"video": "AI 视频学习", "music": "AI 音乐学习"}
 
 
@@ -43,21 +40,10 @@ def _count(db: Session, model: type, *criteria) -> int:
 
 
 def activity_counts(db: Session, start: date, end: date) -> dict[date, int]:
-    """统计时间区间内每天的任务 / 学习完成数量。"""
+    """统计时间区间内每天的学习 / 科研 / 阅读 / 足迹完成数量。"""
     start_dt = datetime.combine(start, time.min)
     end_dt = datetime.combine(end + timedelta(days=1), time.min)
     counts: dict[date, int] = {}
-
-    task_dates = db.scalars(
-        select(Task.completed_at).where(
-            Task.completed_at.is_not(None),
-            Task.completed_at >= start_dt,
-            Task.completed_at < end_dt,
-        )
-    ).all()
-    for completed_at in task_dates:
-        if completed_at:
-            counts[completed_at.date()] = counts.get(completed_at.date(), 0) + 1
 
     learning_dates = db.scalars(
         select(LearningItem.completed_at).where(
@@ -125,30 +111,41 @@ def monthly_heatmap(db: Session, year: int, month: int) -> list[dict]:
     return cells
 
 
-def week_completion(db: Session) -> dict:
-    start = week_start()
+def week_activity(db: Session) -> dict:
+    """本周非任务类行动汇总：论文阅读、学习完成、书籍读完。"""
     start_dt = week_start_dt()
     end_dt = week_end_dt()
-
-    considered = db.scalars(
-        select(Task).where(
-            Task.archived.is_(False),
-            or_(
-                Task.completed_at.between(start_dt, end_dt - timedelta(seconds=1)),
-                Task.created_at.between(start_dt, end_dt - timedelta(seconds=1)),
-                Task.due_date.between(start_dt, end_dt - timedelta(seconds=1)),
-            ),
-        )
-    ).all()
-    total = len(considered)
-    done = sum(1 for task in considered if task.status == "done")
-    rate = round(done * 100 / total) if total else 0
-    return {"rate": rate, "done": done, "total": total, "week_start": start}
+    return {
+        "papers_read": _count(
+            db,
+            Paper,
+            Paper.read_at.is_not(None),
+            Paper.read_at >= start_dt,
+            Paper.read_at < end_dt,
+        ),
+        "learning_done": _count(
+            db,
+            LearningItem,
+            LearningItem.completed_at.is_not(None),
+            LearningItem.completed_at >= start_dt,
+            LearningItem.completed_at < end_dt,
+        ),
+        "books_finished": _count(
+            db,
+            Book,
+            Book.finished_at.is_not(None),
+            Book.finished_at >= start_dt,
+            Book.finished_at < end_dt,
+        ),
+        "week_start": week_start(),
+    }
 
 
 def learning_summary(db: Session) -> dict:
     """视频与音乐合并为一个学习视图，进度按全部学习项掌握度加权。"""
-    tracks = db.scalars(select(LearningTrack).order_by(LearningTrack.id)).all()
+    tracks = db.scalars(
+        select(LearningTrack).where(LearningTrack.category != "agent").order_by(LearningTrack.id)
+    ).all()
     items = [item for track in tracks for item in track.items]
     total = len(items)
     progress = round(sum(item.mastery for item in items) / total) if total else 0
@@ -180,37 +177,22 @@ def learning_summary(db: Session) -> dict:
 
 
 def ring_data(db: Session) -> list[dict]:
-    tasks_total = _count(db, Task, Task.archived.is_(False))
-    tasks_done = _count(db, Task, Task.archived.is_(False), Task.status == "done")
     papers_total = _count(db, Paper)
     papers_read = _count(db, Paper, Paper.read_status == "read")
     books_total = _count(db, Book)
     books_done = _count(db, Book, Book.status == "finished")
     places_total = _count(db, Place)
     places_visited = _count(db, Place, Place.point_status == "visited")
-    learning = learning_summary(db)
 
     def pct(done: int, total: int) -> int:
         return round(done * 100 / total) if total else 0
 
     return [
         {
-            "key": "todo",
-            "label": "任务完成",
-            "value": pct(tasks_done, tasks_total),
-            "detail": f"{tasks_done}/{tasks_total}",
-        },
-        {
             "key": "research",
             "label": "论文阅读",
             "value": pct(papers_read, papers_total),
             "detail": f"{papers_read}/{papers_total}",
-        },
-        {
-            "key": "learning",
-            "label": "业余学习",
-            "value": learning["progress"],
-            "detail": f"{learning['done_count']}/{learning['total_count']} 项完成",
         },
         {
             "key": "reading",
@@ -255,26 +237,6 @@ def track_summary(db: Session, category: str) -> dict:
     }
 
 
-def today_tasks(db: Session, limit: int = 6) -> list[Task]:
-    start_dt = datetime.combine(today(), time.min)
-    end_dt = start_dt + timedelta(days=1)
-    rows = db.scalars(
-        select(Task)
-        .where(
-            Task.archived.is_(False),
-            Task.status != "done",
-            or_(
-                Task.due_date.between(start_dt, end_dt - timedelta(seconds=1)),
-                Task.created_at >= start_dt,
-                Task.due_date.is_(None),
-            ),
-        )
-        .order_by(Task.due_date.is_(None), Task.due_date, Task.id.desc())
-        .limit(limit)
-    ).all()
-    return list(rows)
-
-
 def today_papers(db: Session, limit: int = 5) -> list[Paper]:
     start_dt = datetime.combine(today(), time.min)
     rows = db.scalars(
@@ -294,18 +256,11 @@ def weekly_review_payload(db: Session) -> dict:
     """汇总本周所有记录，交给 LLM 生成复盘。"""
     start_dt = week_start_dt()
     end_dt = week_end_dt()
-    tasks_done = db.scalars(
-        select(Task).where(
-            Task.completed_at.is_not(None),
-            Task.completed_at >= start_dt,
-            Task.completed_at < end_dt,
-        )
-    ).all()
-    tasks_pending = db.scalars(
-        select(Task).where(Task.status != "done", Task.archived.is_(False))
-    ).all()
     learning_done = db.scalars(
-        select(LearningItem).where(
+        select(LearningItem)
+        .join(LearningTrack, LearningItem.track_id == LearningTrack.id)
+        .where(
+            LearningTrack.category != "agent",
             LearningItem.completed_at.is_not(None),
             LearningItem.completed_at >= start_dt,
             LearningItem.completed_at < end_dt,
@@ -325,19 +280,10 @@ def weekly_review_payload(db: Session) -> dict:
         .order_by(Book.created_at.desc())
     ).all()
     news_week = _count(db, NewsItem, NewsItem.fetched_at >= start_dt)
-    completion = week_completion(db)
 
     return {
         "week_start": week_start(),
-        "completion": completion,
-        "tasks_done": [
-            {"title": task.title, "priority": PRIORITY_LABELS.get(task.priority, task.priority)}
-            for task in tasks_done
-        ],
-        "tasks_pending": [
-            {"title": task.title, "status": STATUS_LABELS.get(task.status, task.status)}
-            for task in tasks_pending[:10]
-        ],
+        "week_activity": week_activity(db),
         "learning_done": [item.title for item in learning_done],
         "learning_logs": [log.content for log in logs[:10]],
         "papers": [paper.title for paper in papers_read],
@@ -349,11 +295,11 @@ def weekly_review_payload(db: Session) -> dict:
 
 def dashboard_context(db: Session) -> dict:
     """一次性组装首页所需全部数据。"""
-    completion = week_completion(db)
     current = today()
     today_dt_start = datetime.combine(current, time.min)
     today_done = activity_counts(db, current, current).get(current, 0)
     learning = learning_summary(db)
+    weekly = week_activity(db)
 
     papers = today_papers(db)
     research_stats = {
@@ -396,28 +342,23 @@ def dashboard_context(db: Session) -> dict:
         "journey_visited": _count(db, Journey, Journey.status == "visited"),
         "cost_total": int(travel_cost or 0),
     }
-    todo_stats = {
-        "open": _count(db, Task, Task.archived.is_(False), Task.status != "done"),
-        "done_total": _count(db, Task, Task.status == "done"),
-        "archived": _count(db, Task, Task.archived.is_(True)),
-    }
     return {
         "stats": {
-            "completion_rate": completion["rate"],
-            "done_total": todo_stats["done_total"],
+            "papers_read_week": weekly["papers_read"],
+            "learning_done_total": learning["done_count"],
             "today_done": today_done,
             "streak": streak(db),
         },
-        "completion": completion,
+        "week_activity": weekly,
         "heatmap": monthly_heatmap(db, current.year, current.month),
         "month_label": f"{current.year} 年 {current.month} 月",
         "rings": ring_data(db),
         "focus": {
-            "tasks": today_tasks(db),
             "papers": papers[:3],
             "video": track_summary(db, "video"),
             "music": track_summary(db, "music"),
             "learning": learning,
+            "news": list(news_today[:3]),
         },
         "research": {
             "papers": papers,
@@ -447,11 +388,6 @@ def dashboard_context(db: Session) -> dict:
             "journeys": db.scalars(select(Journey).order_by(Journey.id.desc()).limit(4)).all(),
             "stats": travel_stats,
         },
-        "todo": {
-            "today": today_tasks(db),
-            "stats": todo_stats,
-        },
         "review": latest_review(db),
         "generated_at": now(),
-        "labels": {"priority": PRIORITY_LABELS, "status": STATUS_LABELS},
     }

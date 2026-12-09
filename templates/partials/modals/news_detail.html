@@ -1,9 +1,13 @@
+{% set metrics = item.metrics_data %}
+{% set analysis = item.analysis_data %}
 <section class="stack">
   <header>
     <h3>{{ item.display_title }}</h3>
     {% if item.title_zh %}<p class="paper-title-en">{{ item.title }}</p>{% endif %}
     <p class="muted-sm">
-      {{ item.source }} · {{ (item.published_at or item.fetched_at)|dt }}
+      {{ item.section_label }} · {{ item.source }} · {{ (item.published_at or item.fetched_at)|dt }}
+      {% if metrics.points %} · {{ metrics.points }} 分 / {{ metrics.comments }} 评论{% endif %}
+      {% if metrics.stars %} · ★ {{ metrics.stars }}{% endif %}
       {% if item.favorite %} · <span class="badge badge-accent">★ 收藏</span>{% endif %}
     </p>
   </header>
@@ -22,6 +26,26 @@
     <summary>原文摘要</summary>
     <p>{{ item.summary }}</p>
   </details>
+  {% endif %}
+
+  {% if analysis.verdict %}
+  <div class="summary-box">
+    <h4>社区怎么看</h4>
+    <p class="news-verdict">{{ analysis.verdict }}</p>
+    {% if analysis.pros %}
+    <p class="news-point"><span class="news-point-label is-pro">好评</span>{{ analysis.pros|join('；') }}</p>
+    {% endif %}
+    {% if analysis.cons %}
+    <p class="news-point"><span class="news-point-label is-con">吐槽</span>{{ analysis.cons|join('；') }}</p>
+    {% endif %}
+    {% if analysis.controversy %}
+    <p class="news-point"><span class="news-point-label">争议</span>{{ analysis.controversy }}</p>
+    {% endif %}
+    {% if analysis.use_cases %}
+    <p class="news-point"><span class="news-point-label">适合</span>{{ analysis.use_cases|join('；') }}</p>
+    {% endif %}
+    {% if analysis.sample_size %}<p class="muted-sm">{{ analysis.sample_size }}</p>{% endif %}
+  </div>
   {% endif %}
 
   <div class="modal-actions">

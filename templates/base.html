@@ -12,13 +12,6 @@
   {% block styles %}{% endblock %}
 </head>
 <body{% if active == 'travel' %} class="travel-immersive"{% endif %}>
-  <div id="timer-banner" class="timer-banner" hidden>
-    <span class="timer-banner-dot"></span>
-    <span class="timer-banner-label">专注中</span>
-    <strong id="timer-banner-time">00:00:00</strong>
-    <span id="timer-banner-title" class="timer-banner-title"></span>
-    <button type="button" id="timer-banner-open" class="btn btn-tiny btn-ghost">查看计时台</button>
-  </div>
   {% if active == 'travel' %}
   <button type="button" class="travel-nav-toggle" id="travel-nav-toggle"
           aria-controls="app-sidebar" aria-expanded="false" aria-label="展开导航">
@@ -76,7 +69,7 @@
       <header class="topbar">
         <div class="topbar-title">
           <h1>{% block page_title %}总览看板{% endblock %}</h1>
-          <p>{% block subtitle %}本周节奏、科研与学习进度尽在一屏{% endblock %}</p>
+          <p>{% block subtitle %}本周节奏、科研与阅读进度尽在一屏{% endblock %}</p>
         </div>
         <div class="topbar-meta">
           <span class="date-chip">{{ today.strftime('%Y 年 %m 月 %d 日') }}</span>
@@ -95,7 +88,6 @@
   <script src="/static/js/components.js" defer></script>
   <!-- Alpine 必须在 components.js 注册完组件后启动，否则 alpine:init 已错过 -->
   <script src="/static/js/vendor/alpine.min.js" defer></script>
-  <script src="/static/js/schedule.js" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

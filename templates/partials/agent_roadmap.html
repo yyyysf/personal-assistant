@@ -1,0 +1,81 @@
+<div id="agent-roadmap" class="agent-workspace">
+  <div class="agent-main">
+    <section class="panel learning-hero">
+      <div class="learning-hero-main">
+        <div class="ring ring-lg ring-learning" style="--p: {{ agent_progress }}">
+          <span>{{ agent_progress }}%</span>
+        </div>
+        <div class="learning-hero-copy">
+          <p class="eyebrow">AGENT LEARNING ROADMAP</p>
+          <h2>{{ agent_track.title }}</h2>
+          <p>{{ agent_track.description }}</p>
+          <p class="muted">{{ agent_done }} / {{ agent_total }} 项实操完成</p>
+        </div>
+      </div>
+    </section>
+
+    {% for phase in agent_phases %}
+    <section class="panel">
+      <header class="panel-head">
+        <div>
+          <h2>{{ phase.label }}</h2>
+          <p class="panel-sub">{{ phase.goal }}</p>
+        </div>
+        <span class="badge {{ 'badge-ok' if phase.total and phase.done == phase.total }}">
+          {{ phase.done }}/{{ phase.total }}
+        </span>
+      </header>
+      <div class="list-grid">
+        {% for item in phase['items'] %}
+        <article class="learning-item list-card" id="agent-item-{{ item.id }}">
+          <div class="learning-item-head">
+            <div>
+              <h3>{{ item.title }}</h3>
+              {% if item.description %}<p class="muted">{{ item.description }}</p>{% endif %}
+              {% if item.resource_url_list %}
+              <div class="inline-chips">
+                {% for url in item.resource_url_list %}
+                <a class="btn btn-tiny btn-ghost" href="{{ url }}" target="_blank" rel="noopener">资料 {{ loop.index }} ↗</a>
+                {% endfor %}
+              </div>
+              {% endif %}
+            </div>
+            <form hx-post="/research/agent/items/{{ item.id }}/toggle"
+                  hx-target="#agent-roadmap" hx-swap="outerHTML">
+              <button class="btn btn-tiny {{ 'btn-ghost' if item.status == 'done' else 'btn-primary' }}"
+                      type="submit">
+                {{ '已完成 ✓' if item.status == 'done' else '标记完成' }}
+              </button>
+            </form>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+    {% endfor %}
+
+    {% if agent_papers %}
+    <details class="panel">
+      <summary>参考资料 · {{ agent_papers|length }} 条</summary>
+      <ul class="plain-list">
+        {% for paper in agent_papers %}
+        <li class="list-row list-row-loose">
+          <span class="row-title">
+            {% if paper.url %}
+            <a href="{{ paper.url }}" target="_blank" rel="noopener">{{ paper.title }}</a>
+            {% else %}
+            {{ paper.title }}
+            {% endif %}
+          </span>
+          <span class="row-meta">{{ paper.summary }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+  </div>
+
+  <aside class="agent-side">
+    {% include "partials/agent_chat_sidebar.html" %}
+  </aside>
+</div>

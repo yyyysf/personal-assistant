@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from src.api.common import LEARNING_LABELS, ensure_track, recalculate_progress
 from src.api.deps import get_db
 from src.api.schemas import (
+    AgentChatRequest,
     BookCreate,
     BookUpdate,
     CategoryCreate,
@@ -19,11 +20,8 @@ from src.api.schemas import (
     LearningItemCreate,
     LearningItemUpdate,
     LearningLogCreate,
-    PaperNoteCreate,
     PlaceCreate,
     PlaceUpdate,
-    TaskCreate,
-    TaskUpdate,
 )
 from src.api.serializers import (
     book_to_dict,
@@ -32,24 +30,28 @@ from src.api.serializers import (
     learning_item_to_dict,
     learning_log_to_dict,
     news_to_dict,
-    paper_note_to_dict,
     paper_to_dict,
     place_to_dict,
     reading_note_to_dict,
     review_to_dict,
-    task_to_dict,
     track_to_dict,
 )
 from src.core.config import settings
-from src.core.stats import dashboard_context, ring_data, week_completion
-from src.core.tags import ensure_tags, normalize_single_tag, normalize_tag_string
-from src.core.taxonomy import CATEGORY_MODEL, all_tags, clear_category, rename_category
+from src.core.stats import dashboard_context, ring_data, week_activity
+from src.core.tags import normalize_tag_string
+from src.core.taxonomy import CATEGORY_MODEL, clear_category, rename_category
 from src.core.time_utils import today
 from src.core.xhs import XhsParseError, import_notes
 from src.core.zotero import ZoteroError, import_paper
-from src.llm.assistant import generate_learning_plan, summarize_paper
+from src.llm.assistant import (
+    answer_agent_conversation,
+    generate_learning_plan,
+    summarize_paper,
+)
 from src.mcp_host.manager import MCPHostError, mcp_host
 from src.models import (
+    NEWS_SECTIONS,
+    PAPER_CATEGORIES,
     Book,
     Category,
     FeedSource,
@@ -58,12 +60,15 @@ from src.models import (
     NewsDigest,
     NewsItem,
     Paper,
-    PaperNote,
     Place,
     ReadingNote,
-    Task,
 )
-from src.scheduler.fetchers import build_daily_digest, fetch_arxiv, fetch_rss, refresh_news_summary
+from src.scheduler.fetchers import (
+    build_daily_digest,
+    fetch_arxiv,
+    fetch_news_daily,
+    refresh_news_summary,
+)
 from src.scheduler.review import generate_and_store_review
 from src.scheduler.runner import scheduler_status
 
@@ -108,6 +113,13 @@ def system_status() -> dict:
             "mcp": mcp_host.status(),
         }
     )
+
+
+@router.post("/agent/chat")
+def agent_chat(payload: AgentChatRequest) -> dict:
+    messages = [{"role": item.role, "content": item.content} for item in payload.messages]
+    answer, source = answer_agent_conversation(messages)
+    return ok({"answer": answer, "source": source})
 
 
 @router.get("/categories")
@@ -171,11 +183,6 @@ def delete_category(category_id: int, db: Session = Depends(get_db)) -> dict:
     db.delete(item)
     db.commit()
     return ok(message="分类已删除")
-
-
-@router.get("/tags")
-def list_tags(scope: str = Query("task"), db: Session = Depends(get_db)) -> dict:
-    return ok({"scope": scope, "tags": all_tags(db, scope)})
 
 
 @router.get("/feed-sources")
@@ -266,87 +273,20 @@ def dashboard_review(db: Session = Depends(get_db)) -> dict:
     return ok(review_to_dict(review), "本周复盘已生成")
 
 
-@router.get("/tasks")
-def list_tasks(
-    status: str = Query(""),
-    archived: bool = Query(False),
-    db: Session = Depends(get_db),
-) -> dict:
-    stmt = select(Task).where(Task.archived.is_(archived))
-    if status:
-        stmt = stmt.where(Task.status == status)
-    tasks = db.scalars(stmt.order_by(Task.id.desc())).all()
-    return ok([task_to_dict(task) for task in tasks])
-
-
-@router.post("/tasks")
-def create_task(payload: TaskCreate, db: Session = Depends(get_db)) -> dict:
-    tags = normalize_single_tag(payload.tags)
-    task = Task(
-        title=payload.title,
-        description=payload.description,
-        status=payload.status,
-        priority=payload.priority,
-        tags=tags,
-        due_date=payload.due_date,
-        date_mode=payload.date_mode,
-        planned_date=payload.planned_date,
-        range_start=payload.range_start,
-        range_end=payload.range_end,
-        start_at=payload.start_at,
-        end_at=payload.end_at,
-    )
-    if task.status == "done":
-        task.completed_at = datetime.now()
-    ensure_tags(db, tags)
-    db.add(task)
-    db.commit()
-    db.refresh(task)
-    return ok(task_to_dict(task), "任务已创建")
-
-
-@router.patch("/tasks/{task_id}")
-def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)) -> dict:
-    task = db.get(Task, task_id)
-    if task is None:
-        raise HTTPException(status_code=404, detail="任务不存在")
-    data = payload.model_dump(exclude_unset=True)
-    if "priority" in data:
-        _validate_status(data["priority"], {"high", "medium", "low"}, "priority")
-    if "status" in data:
-        _validate_status(data["status"], {"todo", "doing", "done"}, "status")
-        task.completed_at = datetime.now() if data["status"] == "done" else None
-    if data.get("tags") is not None:
-        data["tags"] = normalize_single_tag(data["tags"])
-        ensure_tags(db, data["tags"])
-    for field, value in data.items():
-        setattr(task, field, value)
-    db.commit()
-    db.refresh(task)
-    return ok(task_to_dict(task), "任务已更新")
-
-
-@router.delete("/tasks/{task_id}")
-def delete_task(task_id: int, db: Session = Depends(get_db)) -> dict:
-    task = db.get(Task, task_id)
-    if task is None:
-        raise HTTPException(status_code=404, detail="任务不存在")
-    db.delete(task)
-    db.commit()
-    return ok(message="任务已删除")
-
-
 @router.get("/papers")
 def list_papers(
     limit: int = Query(30, ge=1, le=200),
     read_status: str = Query(""),
+    category: str = Query(""),
     db: Session = Depends(get_db),
 ) -> dict:
     stmt = select(Paper)
     if read_status:
         stmt = stmt.where(Paper.read_status == read_status)
+    if category in PAPER_CATEGORIES:
+        stmt = stmt.where(Paper.category == category)
     papers = db.scalars(stmt.order_by(Paper.fetched_at.desc()).limit(limit)).all()
-    return ok([paper_to_dict(paper, include_notes=True) for paper in papers])
+    return ok([paper_to_dict(paper) for paper in papers])
 
 
 @router.post("/papers/fetch")
@@ -390,18 +330,6 @@ def update_paper(
         paper.read_status = _validate_status(read_status, {"read", "unread"}, "read_status")
     db.commit()
     return ok(paper_to_dict(paper), "论文状态已更新")
-
-
-@router.post("/papers/{paper_id}/notes")
-def add_paper_note(paper_id: int, payload: PaperNoteCreate, db: Session = Depends(get_db)) -> dict:
-    paper = db.get(Paper, paper_id)
-    if paper is None:
-        raise HTTPException(status_code=404, detail="论文不存在")
-    note = PaperNote(paper_id=paper_id, content=payload.content)
-    db.add(note)
-    db.commit()
-    db.refresh(note)
-    return ok(paper_note_to_dict(note), "笔记已保存")
 
 
 @router.get("/books")
@@ -474,10 +402,13 @@ def list_reading_notes(limit: int = Query(30, ge=1, le=200), db: Session = Depen
 @router.get("/news")
 def list_news(
     q: str = Query(""),
+    section: str = Query(""),
     limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
 ) -> dict:
     stmt = select(NewsItem)
+    if section in NEWS_SECTIONS:
+        stmt = stmt.where(NewsItem.section == section)
     if q.strip():
         pattern = f"%{q.strip()}%"
         stmt = stmt.where(NewsItem.title.ilike(pattern) | NewsItem.summary.ilike(pattern))
@@ -487,7 +418,7 @@ def list_news(
 
 @router.post("/news/fetch")
 def news_fetch(db: Session = Depends(get_db)) -> dict:
-    result = fetch_rss(db)
+    result = fetch_news_daily(db)
     return ok(result, result.get("message", ""))
 
 
@@ -711,4 +642,4 @@ def mcp_stop(name: str) -> dict:
 
 @router.get("/stats/weekly")
 def weekly_stats(db: Session = Depends(get_db)) -> dict:
-    return ok({"completion": week_completion(db), "rings": ring_data(db)})
+    return ok({"activity": week_activity(db), "rings": ring_data(db)})

@@ -7,7 +7,7 @@ from typing import Any
 from src.core.config import settings
 from src.core.logging import get_logger
 from src.llm import prompts
-from src.llm.client import LLMError, LLMNotConfigured, chat
+from src.llm.client import LLMError, LLMNotConfigured, chat, chat_messages
 
 logger = get_logger(__name__)
 
@@ -37,6 +37,32 @@ def _extract_json(text: str) -> Any:
             except json.JSONDecodeError:
                 continue
     return None
+
+
+def answer_agent_conversation(messages: list[dict[str, str]]) -> tuple[str, str]:
+    """智能体学习侧栏对话，返回 (answer, source)。"""
+    if not is_available():
+        return (
+            "当前未配置 DEEPSEEK_API_KEY，无法调用模型。请在 .env 中填入 Key 后重启服务；"
+            "也可以先用页面上的 4 周路线自己推进。",
+            "fallback",
+        )
+    try:
+        text = chat_messages(
+            messages[-12:],
+            system=prompts.AGENT_TUTOR_SYSTEM,
+            temperature=0.3,
+            max_tokens=1200,
+        )
+        return (
+            text
+            or "模型这次没有返回内容。可以换个更具体的问法，"
+            "或在 .env 里把 DEEPSEEK_MODEL 换成 deepseek-chat 再试。",
+            "llm",
+        )
+    except (LLMNotConfigured, LLMError) as exc:
+        logger.info("智能体问答失败：%s", exc)
+        return f"模型调用失败：{exc}。请检查 DeepSeek 配置或网络后重试。", "fallback"
 
 
 def summarize_paper(title: str, abstract: str, authors: str = "") -> str:
@@ -120,11 +146,31 @@ def suggest_tags(title: str, abstract: str) -> str:
         return "arXiv,cs.AI"
 
 
-def generate_daily_digest(items: list[dict[str, str]]) -> str:
+def analyze_news_discussion(title: str, comments: str) -> dict:
+    """归纳 HN 评论中的社区观点，返回结构化字典；失败时返回空字典。"""
+    if not is_available() or not comments.strip():
+        return {}
+    try:
+        text = chat(
+            prompts.NEWS_ANALYSIS.format(title=title, comments=comments[:12000]),
+            system=prompts.SYSTEM_ASSISTANT,
+            temperature=0.2,
+            max_tokens=900,
+        )
+        data = _extract_json(text)
+        return data if isinstance(data, dict) else {}
+    except (LLMNotConfigured, LLMError, ValueError, TypeError) as exc:
+        logger.info("评论分析失败：%s", exc)
+        return {}
+
+
+def generate_daily_digest(items: list[dict[str, Any]]) -> str:
     if not items:
         return "今日暂无可聚合的资讯。"
     item_lines = "\n".join(
-        f"- [{item['source']}] {item['title']}\n  {item.get('summary', '')}" for item in items
+        f"- [{item.get('section', '')}][{item['source']}] {item['title']}"
+        f"（热度 {item.get('heat', 0)}）\n  {item.get('summary', '')}"
+        for item in items
     )
     try:
         return chat(
@@ -155,26 +201,22 @@ def generate_weekly_review(payload: dict) -> tuple[str, str, str]:
         return text, "", "llm"
     except (LLMNotConfigured, LLMError) as exc:
         logger.info("周复盘降级：%s", exc)
-        completion = payload.get("completion", {})
-        done_tasks = payload.get("tasks_done", [])
-        pending = payload.get("tasks_pending", [])
+        activity = payload.get("week_activity", {})
         learning = payload.get("learning_done", [])
         content = (
             f"### 本周回顾\n"
-            f"本周任务执行率 {completion.get('rate', 0)}%，完成 {completion.get('done', 0)} 项，"
-            f"待推进 {len(pending)} 项；连续记录 {payload.get('streak', 0)} 天。\n\n"
-            f"- 完成任务：{'、'.join(task['title'] for task in done_tasks[:5]) or '暂无'}\n"
+            f"本周读完论文 {activity.get('papers_read', 0)} 篇、"
+            f"完成学习 {activity.get('learning_done', 0)} 项、"
+            f"读完书籍 {activity.get('books_finished', 0)} 本；"
+            f"连续记录 {payload.get('streak', 0)} 天。\n\n"
             f"- 学习进展：{'、'.join(learning[:5]) or '暂无新的学习完成记录'}\n"
             f"- 资讯摄入：本周聚合 {payload.get('news_count', 0)} 条 AI 前沿资讯。\n\n"
-            f"亮点在于保持了每日行动节奏；不足是任务清单偏多时容易分散注意力，"
-            f"科研阅读的深度笔记尚未形成稳定产出。"
+            f"亮点在于保持了每日行动节奏；不足是科研阅读的深度笔记尚未形成稳定产出。"
         )
         suggestions = (
-            f"1. 明天优先完成「{pending[0]['title'] if pending else '本周最重要的一项任务'}」，"
-            f"给 60 分钟不被打断的时间块。\n"
-            f"2. 本周至少完成 1 篇论文的结构化笔记，并写入 Zotero。\n"
-            f"3. 将每天的学习任务控制在 2 项以内，避免进度焦虑。\n"
-            f"4. 周末检查书单，选一本进入精读状态。"
+            "1. 本周至少完成 1 篇论文的结构化笔记，并写入 Zotero。\n"
+            "2. 将每天的学习任务控制在 2 项以内，避免进度焦虑。\n"
+            "3. 周末检查书单，选一本进入精读状态。"
         )
         return content, suggestions, "fallback"
 

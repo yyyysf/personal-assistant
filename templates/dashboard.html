@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}总览看板 · Private Assistant{% endblock %}
 {% block page_title %}总览看板{% endblock %}
-{% block subtitle %}本周节奏、科研与学习进度尽在一屏{% endblock %}
+{% block subtitle %}本周节奏、科研与阅读进度尽在一屏{% endblock %}
 
 {% block content %}
 <section class="hero">
@@ -9,7 +9,7 @@
     <p class="eyebrow">MY PRIVATE ASSISTANT</p>
     <h2>今天，把重要的事推进一点。</h2>
     <p class="hero-sub">
-      任务、论文、学习与旅行记录都在本地统一沉淀，AI 负责把记录变成下一步行动。
+      论文、阅读与旅行记录都在本地统一沉淀，AI 负责把记录变成下一步行动。
     </p>
   </div>
   <div class="hero-badges">
@@ -25,27 +25,19 @@
 
 <section class="stat-grid">
   <article class="stat-card">
-    <div class="stat-icon">％</div>
+    <div class="stat-icon">◈</div>
     <div class="stat-body">
-      <span class="stat-label">本周任务执行率</span>
-      <strong class="stat-value">{{ stats.completion_rate }}<small>%</small></strong>
-      <span class="stat-sub">{{ completion.done }} / {{ completion.total }} 项本周任务</span>
-    </div>
-  </article>
-  <article class="stat-card">
-    <div class="stat-icon">✓</div>
-    <div class="stat-body">
-      <span class="stat-label">累计已完成</span>
-      <strong class="stat-value">{{ stats.done_total }}<small>项</small></strong>
-      <span class="stat-sub">历史归档 {{ todo.stats.archived }} 项</span>
+      <span class="stat-label">本周论文已读</span>
+      <strong class="stat-value">{{ stats.papers_read_week }}<small>篇</small></strong>
+      <span class="stat-sub">本周新增论文 {{ research.stats.today }} 篇</span>
     </div>
   </article>
   <article class="stat-card">
     <div class="stat-icon">☀</div>
     <div class="stat-body">
-      <span class="stat-label">今日完成</span>
+      <span class="stat-label">今日行动</span>
       <strong class="stat-value">{{ stats.today_done }}<small>项</small></strong>
-      <span class="stat-sub">每完成一项都计入连续记录</span>
+      <span class="stat-sub">学习、论文、阅读与足迹都计入</span>
     </div>
   </article>
   <article class="stat-card">
@@ -72,25 +64,21 @@
       <nav class="segmented tabs-scroll" role="tablist" aria-label="板块切换">
         <button type="button" :class="{ active: tab === 'overview' }" @click="tab = 'overview'">总览</button>
         <button type="button" :class="{ active: tab === 'research' }" @click="tab = 'research'">科研</button>
-        <button type="button" :class="{ active: tab === 'learning' }" @click="tab = 'learning'">业余学习</button>
         <button type="button" :class="{ active: tab === 'reading' }" @click="tab = 'reading'">书单阅读</button>
         <button type="button" :class="{ active: tab === 'travel' }" @click="tab = 'travel'">旅游规划</button>
-        <button type="button" :class="{ active: tab === 'todo' }" @click="tab = 'todo'">任务管理</button>
       </nav>
 
       <div class="tab-body" x-show="tab === 'overview'" x-cloak>
         <div class="focus-grid">
           <div class="mini-card">
-            <div class="mini-head"><h3>今日待办</h3><a href="/todo">看板 →</a></div>
+            <div class="mini-head"><h3>今日资讯</h3><a href="/news">资讯 →</a></div>
             <ul class="plain-list">
-              {% for task in focus.tasks %}
+              {% for item in focus.news %}
               <li class="list-row">
-                <span class="priority-dot priority-{{ task.priority }}"></span>
-                <span class="row-title">{{ task.title }}</span>
-                <span class="row-meta">{{ task.due_date|dt('%H:%M') if task.due_date else '随时' }}</span>
+                <span class="row-title"><a href="{{ item.link }}" target="_blank" rel="noopener">{{ item.title }}</a></span>
               </li>
               {% else %}
-              <li class="empty-inline">今天没有未完成待办，保持从容。</li>
+              <li class="empty-inline">今天还没有聚合资讯，点击资讯板块抓取。</li>
               {% endfor %}
             </ul>
           </div>
@@ -103,19 +91,6 @@
               </li>
               {% else %}
               <li class="empty-inline">今天还没有新论文，点击科研板块抓取。</li>
-              {% endfor %}
-            </ul>
-          </div>
-          <div class="mini-card">
-            <div class="mini-head"><h3>今日学习</h3><a href="/learning/video">学习 →</a></div>
-            <ul class="plain-list">
-              {% for item in focus.learning.today_items %}
-              <li class="list-row">
-                <span class="tag tag-{{ item.track.category }}">{{ '视频' if item.track.category == 'video' else '音乐' }}</span>
-                <span class="row-title">{{ item.title }}</span>
-              </li>
-              {% else %}
-              <li class="empty-inline">今日学习任务已清空或尚未生成。</li>
               {% endfor %}
             </ul>
           </div>
@@ -163,38 +138,6 @@
           {% endfor %}
         </div>
         <a class="btn btn-ghost" href="/research">进入科研板块</a>
-      </div>
-
-      <div class="tab-body" x-show="tab === 'learning'" x-cloak>
-        <div class="learning-head">
-          <div>
-            <h3>业余学习</h3>
-            <p class="muted">{{ learning.done_count }} / {{ learning.total_count }} 项任务完成 · 按全部学习项加权掌握度 {{ learning.progress }}%</p>
-          </div>
-          <div class="progress-inline">
-            <span style="width: {{ learning.progress }}%"></span>
-          </div>
-        </div>
-        <div class="inline-stats">
-          {% for track in learning.tracks %}
-          <span><strong>{{ track.progress }}%</strong> {{ track.label }}（{{ track.done_count }}/{{ track.total_count }}）</span>
-          {% endfor %}
-        </div>
-        <div class="stack">
-          {% for item in learning.today_items or learning.open_items %}
-          <div class="list-row list-row-loose">
-            <span class="tag tag-{{ item.track.category }}">{{ '今日' if item.scheduled_date == today else '待学' }}</span>
-            <span class="row-title">{{ item.title }}</span>
-            <span class="row-meta">掌握 {{ item.mastery }}%</span>
-          </div>
-          {% else %}
-          <p class="empty">还没有学习任务，去生成今日路线。</p>
-          {% endfor %}
-        </div>
-        <div class="action-row">
-          <a class="btn btn-ghost" href="/learning/video">AI 视频学习</a>
-          <a class="btn btn-ghost" href="/learning/music">AI 音乐学习</a>
-        </div>
       </div>
 
       <div class="tab-body" x-show="tab === 'reading'" x-cloak>
@@ -249,24 +192,6 @@
         <a class="btn btn-ghost" href="/travel">打开旅程与地图</a>
       </div>
 
-      <div class="tab-body" x-show="tab === 'todo'" x-cloak>
-        <div class="inline-stats">
-          <span><strong>{{ todo.stats.open }}</strong> 待推进</span>
-          <span><strong>{{ todo.stats.done_total }}</strong> 已完成</span>
-        </div>
-        <div class="stack">
-          {% for task in todo.today %}
-          <div class="list-row list-row-loose">
-            <span class="priority-dot priority-{{ task.priority }}"></span>
-            <span class="row-title">{{ task.title }}</span>
-            <span class="row-meta">{{ task.due_date|dt if task.due_date else '未设定截止' }}</span>
-          </div>
-          {% else %}
-          <p class="empty">今日待办已清空。</p>
-          {% endfor %}
-        </div>
-        <a class="btn btn-ghost" href="/todo">进入任务管理</a>
-      </div>
     </section>
   </div>
 

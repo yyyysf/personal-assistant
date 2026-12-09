@@ -35,27 +35,48 @@ def _client() -> OpenAI:
     )
 
 
+def chat_messages(
+    messages: list[dict[str, str]],
+    system: str | None = None,
+    temperature: float = 0.3,
+    max_tokens: int = 1500,
+) -> str:
+    payload: list[dict[str, str]] = []
+    if system:
+        payload.append({"role": "system", "content": system})
+    payload.extend(messages)
+    try:
+        response = _client().chat.completions.create(
+            model=settings.deepseek_model,
+            messages=payload,
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+        if not response.choices:
+            raise LLMError("模型没有返回候选结果")
+        message = response.choices[0].message
+        content = (message.content or "").strip()
+        if not content:
+            reasoning = getattr(message, "reasoning_content", None)
+            if reasoning:
+                content = reasoning.strip()
+        return content
+    except LLMNotConfigured:
+        raise
+    except Exception as exc:  # 网络/鉴权/模型等外部错误统一包装
+        logger.warning("LLM 调用失败：%s", exc)
+        raise LLMError(f"LLM 调用失败：{exc}") from exc
+
+
 def chat(
     prompt: str,
     system: str | None = None,
     temperature: float = 0.3,
     max_tokens: int = 1500,
 ) -> str:
-    messages: list[dict[str, str]] = []
-    if system:
-        messages.append({"role": "system", "content": system})
-    messages.append({"role": "user", "content": prompt})
-    try:
-        response = _client().chat.completions.create(
-            model=settings.deepseek_model,
-            messages=messages,
-            temperature=temperature,
-            max_tokens=max_tokens,
-        )
-        content = response.choices[0].message.content or ""
-        return content.strip()
-    except LLMNotConfigured:
-        raise
-    except Exception as exc:  # 网络/鉴权/模型等外部错误统一包装
-        logger.warning("LLM 调用失败：%s", exc)
-        raise LLMError(f"LLM 调用失败：{exc}") from exc
+    return chat_messages(
+        [{"role": "user", "content": prompt}],
+        system=system,
+        temperature=temperature,
+        max_tokens=max_tokens,
+    )

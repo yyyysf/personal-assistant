@@ -1,31 +1,61 @@
 {% from "components/tag_picker.html" import tag_picker %}
+{% set is_edit = paper is not none %}
+{% set is_manual = is_edit and paper.source == 'manual' %}
+{% set selected_category = (paper.category if is_edit else (form.category if form else 'frontier')) %}
 <form class="stack-form"
-      hx-post="/research/papers/{{ paper.id }}/edit"
+      hx-post="{{ '/research/papers/' ~ paper.id ~ '/edit' if is_edit else '/research/papers/new' }}"
       hx-target="#modal-body" hx-swap="innerHTML">
   {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
 
+  {% if is_manual %}
+  <label class="field">
+    <span>标题</span>
+    <input type="text" name="title" maxlength="500" required value="{{ paper.title }}">
+  </label>
+  <label class="field">
+    <span>链接</span>
+    <input type="url" name="url" maxlength="500" value="{{ paper.url }}"
+           placeholder="https://…（可选）">
+  </label>
+  {% elif is_edit %}
   <div class="summary-box">
     <h4>英文标题</h4>
     <p>{{ paper.title }}</p>
   </div>
-
   <label class="field">
     <span>中文标题</span>
     <input type="text" name="title_zh" maxlength="500" value="{{ paper.title_zh }}"
            placeholder="留空则展示英文原标题">
   </label>
+  {% else %}
+  <label class="field">
+    <span>标题</span>
+    <input type="text" name="title" maxlength="500" required
+           value="{{ form.title if form else '' }}"
+           placeholder="论文、教程、博客或项目资料标题">
+  </label>
+  <label class="field">
+    <span>链接</span>
+    <input type="url" name="url" maxlength="500"
+           value="{{ form.url if form else '' }}" placeholder="https://…（可选）">
+  </label>
+  {% endif %}
 
   <label class="field">
-    <span>中文摘要</span>
-    <textarea name="summary" rows="4">{{ paper.summary }}</textarea>
+    <span>中文摘要 / 简介</span>
+    <textarea name="summary" rows="4">{{ paper.summary if is_edit else (form.summary if form else '') }}</textarea>
   </label>
 
-  <div class="field">
-    <span>标签</span>
-    {{ tag_picker('tags', paper.tags, tag_options) }}
-  </div>
-
   <div class="field-row">
+    <label class="field">
+      <span>科研分类</span>
+      <select name="category">
+        {% for key, label in categories.items() %}
+        <option value="{{ key }}" {{ 'selected' if selected_category == key }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% if is_edit %}
     <label class="field">
       <span>阅读状态</span>
       <select name="read_status">
@@ -33,14 +63,23 @@
         <option value="read" {{ 'selected' if paper.read_status == 'read' }}>已读</option>
       </select>
     </label>
-    <label class="check-line">
-      <input type="checkbox" name="favorite" value="1" {{ 'checked' if paper.favorite }}>
-      收藏这篇论文
-    </label>
+    {% endif %}
   </div>
+
+  <div class="field">
+    <span>标签</span>
+    {{ tag_picker('tags', paper.tags if is_edit else (form.tags if form else ''), tag_options) }}
+  </div>
+
+  {% if is_edit %}
+  <label class="check-line">
+    <input type="checkbox" name="favorite" value="1" {{ 'checked' if paper.favorite }}>
+    收藏这条资料
+  </label>
+  {% endif %}
 
   <div class="modal-actions">
     <button class="btn btn-ghost" type="button" data-modal-close>取消</button>
-    <button class="btn btn-primary" type="submit">保存修改</button>
+    <button class="btn btn-primary" type="submit">{{ '保存修改' if is_edit else '添加资料' }}</button>
   </div>
 </form>

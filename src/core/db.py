@@ -66,6 +66,7 @@ def get_db() -> Generator[Session, None, None]:
 
 def init_db() -> None:
     """建表、执行幂等增量迁移，并按需写入演示数据。"""
+    from src.core.agent_learning import ensure_agent_track
     from src.core.migrations import run_migrations
     from src.core.seed import seed_demo_data
     from src.models import Base as ModelsBase
@@ -75,3 +76,5 @@ def init_db() -> None:
     if settings.seed_demo_data:
         with SessionLocal() as db:
             seed_demo_data(db)
+    with SessionLocal() as db:
+        ensure_agent_track(db)
