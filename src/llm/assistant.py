@@ -155,26 +155,22 @@ def generate_weekly_review(payload: dict) -> tuple[str, str, str]:
         return text, "", "llm"
     except (LLMNotConfigured, LLMError) as exc:
         logger.info("周复盘降级：%s", exc)
-        completion = payload.get("completion", {})
-        done_tasks = payload.get("tasks_done", [])
-        pending = payload.get("tasks_pending", [])
+        activity = payload.get("week_activity", {})
         learning = payload.get("learning_done", [])
         content = (
             f"### 本周回顾\n"
-            f"本周任务执行率 {completion.get('rate', 0)}%，完成 {completion.get('done', 0)} 项，"
-            f"待推进 {len(pending)} 项；连续记录 {payload.get('streak', 0)} 天。\n\n"
-            f"- 完成任务：{'、'.join(task['title'] for task in done_tasks[:5]) or '暂无'}\n"
+            f"本周读完论文 {activity.get('papers_read', 0)} 篇、"
+            f"完成学习 {activity.get('learning_done', 0)} 项、"
+            f"读完书籍 {activity.get('books_finished', 0)} 本；"
+            f"连续记录 {payload.get('streak', 0)} 天。\n\n"
             f"- 学习进展：{'、'.join(learning[:5]) or '暂无新的学习完成记录'}\n"
             f"- 资讯摄入：本周聚合 {payload.get('news_count', 0)} 条 AI 前沿资讯。\n\n"
-            f"亮点在于保持了每日行动节奏；不足是任务清单偏多时容易分散注意力，"
-            f"科研阅读的深度笔记尚未形成稳定产出。"
+            f"亮点在于保持了每日行动节奏；不足是科研阅读的深度笔记尚未形成稳定产出。"
         )
         suggestions = (
-            f"1. 明天优先完成「{pending[0]['title'] if pending else '本周最重要的一项任务'}」，"
-            f"给 60 分钟不被打断的时间块。\n"
-            f"2. 本周至少完成 1 篇论文的结构化笔记，并写入 Zotero。\n"
-            f"3. 将每天的学习任务控制在 2 项以内，避免进度焦虑。\n"
-            f"4. 周末检查书单，选一本进入精读状态。"
+            "1. 本周至少完成 1 篇论文的结构化笔记，并写入 Zotero。\n"
+            "2. 将每天的学习任务控制在 2 项以内，避免进度焦虑。\n"
+            "3. 周末检查书单，选一本进入精读状态。"
         )
         return content, suggestions, "fallback"
 

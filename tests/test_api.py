@@ -21,52 +21,25 @@ def test_health_and_dashboard(client):
     assert "本月" in dashboard.text or "热力" in dashboard.text
 
 
-def test_task_crud_and_dashboard_stats(client):
-    created = client.post(
-        "/api/v1/tasks",
-        json={"title": "测试 API 任务", "priority": "high", "tags": "测试,API"},
-    )
-    assert created.status_code == 200
-    task_id = created.json()["data"]["id"]
-    assert created.json()["data"]["tags"] == ["测试"]
-
-    listed = client.get("/api/v1/tasks")
-    assert listed.json()["data"][0]["id"] == task_id
-
-    updated = client.patch(f"/api/v1/tasks/{task_id}", json={"status": "done"})
-    assert updated.status_code == 200
-    assert updated.json()["data"]["completed_at"] is not None
-
+def test_dashboard_stats_shape(client):
     stats = client.get("/api/v1/dashboard/stats")
     assert stats.status_code == 200
     body = stats.json()["data"]
-    assert body["stats"]["today_done"] == 1
-    assert body["stats"]["streak"] >= 1
-
-    deleted = client.delete(f"/api/v1/tasks/{task_id}")
-    assert deleted.status_code == 200
-
-
-def test_html_task_board_actions(client):
-    response = client.post(
-        "/todo/tasks",
-        data={"title": "看板任务", "priority": "medium", "tags": "看板"},
-    )
-    assert response.status_code == 200
-    assert "看板任务" in response.text
-    assert 'id="todo-board"' in response.text
+    assert "papers_read_week" in body["stats"]
+    assert "learning_done_total" in body["stats"]
+    assert "week_activity" in body
+    assert "todo" not in body
+    assert all(ring["key"] != "todo" for ring in body["rings"])
 
 
 def test_all_pages_render(client):
     for path in (
-        "/todo",
         "/research",
         "/reading",
         "/news",
         "/learning/video",
         "/learning/music",
         "/travel",
-        "/schedule",
     ):
         response = client.get(path)
         assert response.status_code == 200, path

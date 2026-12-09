@@ -3,7 +3,7 @@
 from sqlalchemy import literal, select
 from sqlalchemy.orm import Session
 
-from src.models import Book, Category, Paper, Place, Task
+from src.models import Book, Category, Paper, Place
 
 CATEGORY_MODEL = {
     "book": Book,
@@ -11,7 +11,6 @@ CATEGORY_MODEL = {
 }
 
 TAG_MODEL = {
-    "task": Task,
     "book": Book,
     "paper": Paper,
 }

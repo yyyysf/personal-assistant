@@ -22,8 +22,6 @@ from src.api.schemas import (
     PaperNoteCreate,
     PlaceCreate,
     PlaceUpdate,
-    TaskCreate,
-    TaskUpdate,
 )
 from src.api.serializers import (
     book_to_dict,
@@ -37,13 +35,12 @@ from src.api.serializers import (
     place_to_dict,
     reading_note_to_dict,
     review_to_dict,
-    task_to_dict,
     track_to_dict,
 )
 from src.core.config import settings
-from src.core.stats import dashboard_context, ring_data, week_completion
-from src.core.tags import ensure_tags, normalize_single_tag, normalize_tag_string
-from src.core.taxonomy import CATEGORY_MODEL, all_tags, clear_category, rename_category
+from src.core.stats import dashboard_context, ring_data, week_activity
+from src.core.tags import normalize_tag_string
+from src.core.taxonomy import CATEGORY_MODEL, clear_category, rename_category
 from src.core.time_utils import today
 from src.core.xhs import XhsParseError, import_notes
 from src.core.zotero import ZoteroError, import_paper
@@ -61,7 +58,6 @@ from src.models import (
     PaperNote,
     Place,
     ReadingNote,
-    Task,
 )
 from src.scheduler.fetchers import build_daily_digest, fetch_arxiv, fetch_rss, refresh_news_summary
 from src.scheduler.review import generate_and_store_review
@@ -173,11 +169,6 @@ def delete_category(category_id: int, db: Session = Depends(get_db)) -> dict:
     return ok(message="分类已删除")
 
 
-@router.get("/tags")
-def list_tags(scope: str = Query("task"), db: Session = Depends(get_db)) -> dict:
-    return ok({"scope": scope, "tags": all_tags(db, scope)})
-
-
 @router.get("/feed-sources")
 def list_feed_sources(db: Session = Depends(get_db)) -> dict:
     items = db.scalars(select(FeedSource).order_by(FeedSource.id)).all()
@@ -264,76 +255,6 @@ def dashboard_stats(db: Session = Depends(get_db)) -> dict:
 def dashboard_review(db: Session = Depends(get_db)) -> dict:
     review = generate_and_store_review(db)
     return ok(review_to_dict(review), "本周复盘已生成")
-
-
-@router.get("/tasks")
-def list_tasks(
-    status: str = Query(""),
-    archived: bool = Query(False),
-    db: Session = Depends(get_db),
-) -> dict:
-    stmt = select(Task).where(Task.archived.is_(archived))
-    if status:
-        stmt = stmt.where(Task.status == status)
-    tasks = db.scalars(stmt.order_by(Task.id.desc())).all()
-    return ok([task_to_dict(task) for task in tasks])
-
-
-@router.post("/tasks")
-def create_task(payload: TaskCreate, db: Session = Depends(get_db)) -> dict:
-    tags = normalize_single_tag(payload.tags)
-    task = Task(
-        title=payload.title,
-        description=payload.description,
-        status=payload.status,
-        priority=payload.priority,
-        tags=tags,
-        due_date=payload.due_date,
-        date_mode=payload.date_mode,
-        planned_date=payload.planned_date,
-        range_start=payload.range_start,
-        range_end=payload.range_end,
-        start_at=payload.start_at,
-        end_at=payload.end_at,
-    )
-    if task.status == "done":
-        task.completed_at = datetime.now()
-    ensure_tags(db, tags)
-    db.add(task)
-    db.commit()
-    db.refresh(task)
-    return ok(task_to_dict(task), "任务已创建")
-
-
-@router.patch("/tasks/{task_id}")
-def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)) -> dict:
-    task = db.get(Task, task_id)
-    if task is None:
-        raise HTTPException(status_code=404, detail="任务不存在")
-    data = payload.model_dump(exclude_unset=True)
-    if "priority" in data:
-        _validate_status(data["priority"], {"high", "medium", "low"}, "priority")
-    if "status" in data:
-        _validate_status(data["status"], {"todo", "doing", "done"}, "status")
-        task.completed_at = datetime.now() if data["status"] == "done" else None
-    if data.get("tags") is not None:
-        data["tags"] = normalize_single_tag(data["tags"])
-        ensure_tags(db, data["tags"])
-    for field, value in data.items():
-        setattr(task, field, value)
-    db.commit()
-    db.refresh(task)
-    return ok(task_to_dict(task), "任务已更新")
-
-
-@router.delete("/tasks/{task_id}")
-def delete_task(task_id: int, db: Session = Depends(get_db)) -> dict:
-    task = db.get(Task, task_id)
-    if task is None:
-        raise HTTPException(status_code=404, detail="任务不存在")
-    db.delete(task)
-    db.commit()
-    return ok(message="任务已删除")
 
 
 @router.get("/papers")
@@ -711,4 +632,4 @@ def mcp_stop(name: str) -> dict:
 
 @router.get("/stats/weekly")
 def weekly_stats(db: Session = Depends(get_db)) -> dict:
-    return ok({"completion": week_completion(db), "rings": ring_data(db)})
+    return ok({"activity": week_activity(db), "rings": ring_data(db)})

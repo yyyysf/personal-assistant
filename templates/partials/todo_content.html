@@ -1,5 +1,0 @@
-<div id="todo-content"
-     data-refresh-url="/todo/content{% if request.url.query %}?{{ request.url.query }}{% endif %}">
-  {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
-  {% include "partials/todo_board.html" %}
-</div>

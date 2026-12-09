@@ -6,7 +6,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.core.logging import get_logger
-from src.core.tags import ensure_tags, normalize_tags
 from src.core.time_utils import days_ago, today
 from src.models import (
     Book,
@@ -17,7 +16,6 @@ from src.models import (
     NewsItem,
     Paper,
     Place,
-    Task,
 )
 
 logger = get_logger(__name__)
@@ -28,69 +26,14 @@ def _at(day: date, hour: int = 10, minute: int = 0) -> datetime:
 
 
 def seed_demo_data(db: Session) -> None:
-    if db.scalar(select(Task).limit(1)) is not None:
+    if any(
+        db.scalar(select(model).limit(1)) is not None
+        for model in (Book, LearningTrack, Paper, Place)
+    ):
         return
 
     logger.info("首次启动：写入演示数据")
     current_day = today()
-
-    tasks = [
-        Task(
-            title="梳理 arXiv cs.AI 今日论文并标注重点",
-            description="重点关注 LLM Agent 与多模态方向",
-            status="done",
-            priority="high",
-            tags="科研,论文",
-            due_date=_at(current_day, 18),
-            completed_at=_at(current_day, 9, 30),
-        ),
-        Task(
-            title="完成 AI 视频学习第 3 节：扩散模型直觉",
-            status="done",
-            priority="high",
-            tags="学习,视频",
-            completed_at=_at(current_day, 11, 0),
-        ),
-        Task(
-            title="整理小红书收藏的 AI 书单",
-            status="done",
-            priority="medium",
-            tags="阅读,书单",
-            completed_at=_at(days_ago(1), 21, 10),
-        ),
-        Task(
-            title="写一页 Zotero 文献阅读笔记",
-            description="选择本周最相关的一篇论文做结构化笔记",
-            status="doing",
-            priority="high",
-            tags="科研,笔记",
-            due_date=_at(current_day, 22),
-        ),
-        Task(
-            title="阅读《构建第二大脑》第 4 章",
-            status="todo",
-            priority="medium",
-            tags="阅读",
-            due_date=_at(current_day, 23),
-        ),
-        Task(
-            title="规划下周末短途旅行路线",
-            status="todo",
-            priority="low",
-            tags="旅行",
-            due_date=_at(current_day + timedelta(days=2), 20),
-        ),
-        Task(
-            title="练习 MusicGen 生成 30 秒配乐",
-            status="todo",
-            priority="medium",
-            tags="学习,音乐",
-            due_date=_at(current_day + timedelta(days=1), 21),
-        ),
-    ]
-    db.add_all(tasks)
-    db.flush()
-    ensure_tags(db, [tag for task in tasks for tag in normalize_tags(task.tags)])
 
     papers = [
         Paper(

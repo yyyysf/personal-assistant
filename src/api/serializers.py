@@ -14,37 +14,12 @@ from src.models import (
     PaperNote,
     Place,
     ReadingNote,
-    Task,
     WeeklyReview,
 )
 
 
 def _iso(value: Any) -> str | None:
     return value.isoformat() if value else None
-
-
-def task_to_dict(task: Task) -> dict:
-    return {
-        "id": task.id,
-        "title": task.title,
-        "description": task.description,
-        "status": task.status,
-        "priority": task.priority,
-        "tags": task.tag_list,
-        "date_mode": task.date_mode,
-        "date_label": task.date_label,
-        "due_date": _iso(task.due_date),
-        "planned_date": _iso(task.planned_date),
-        "range_start": _iso(task.range_start),
-        "range_end": _iso(task.range_end),
-        "start_at": _iso(task.start_at),
-        "end_at": _iso(task.end_at),
-        "duration_seconds": task.duration_seconds,
-        "progress": task.progress,
-        "completed_at": _iso(task.completed_at),
-        "archived": task.archived,
-        "created_at": _iso(task.created_at),
-    }
 
 
 def paper_note_to_dict(note: PaperNote) -> dict:
@@ -262,23 +237,21 @@ def _track_summary_to_dict(summary: dict | None) -> dict:
 
 def dashboard_to_dict(context: dict) -> dict:
     """把仪表盘上下文中的 ORM 对象与日期统一转换为 JSON 可序列化结构。"""
-    completion = context.get("completion") or {}
     focus = context.get("focus") or {}
     research = context.get("research") or {}
     reading = context.get("reading") or {}
     news = context.get("news") or {}
     travel = context.get("travel") or {}
-    todo = context.get("todo") or {}
-    todo_stats = dict(todo.get("stats") or {})
     review = context.get("review")
+    week = context.get("week_activity") or {}
 
     return {
         "stats": context.get("stats", {}),
-        "completion": {
-            "rate": completion.get("rate", 0),
-            "done": completion.get("done", 0),
-            "total": completion.get("total", 0),
-            "week_start": _iso(completion.get("week_start")),
+        "week_activity": {
+            "papers_read": week.get("papers_read", 0),
+            "learning_done": week.get("learning_done", 0),
+            "books_finished": week.get("books_finished", 0),
+            "week_start": _iso(week.get("week_start")),
         },
         "heatmap": [
             {**cell, "date": _iso(cell.get("date"))} for cell in context.get("heatmap", [])
@@ -286,10 +259,10 @@ def dashboard_to_dict(context: dict) -> dict:
         "month_label": context.get("month_label", ""),
         "rings": context.get("rings", []),
         "focus": {
-            "tasks": [task_to_dict(task) for task in focus.get("tasks") or []],
             "papers": [paper_to_dict(paper) for paper in focus.get("papers") or []],
             "video": _track_summary_to_dict(focus.get("video")),
             "music": _track_summary_to_dict(focus.get("music")),
+            "news": [news_to_dict(item) for item in focus.get("news") or []],
         },
         "research": {
             "papers": [paper_to_dict(paper) for paper in research.get("papers") or []],
@@ -312,11 +285,6 @@ def dashboard_to_dict(context: dict) -> dict:
             "journeys": [journey_to_dict(journey) for journey in travel.get("journeys") or []],
             "stats": travel.get("stats", {}),
         },
-        "todo": {
-            "today": [task_to_dict(task) for task in todo.get("today") or []],
-            "stats": todo_stats,
-        },
         "review": review_to_dict(review) if review else None,
         "generated_at": _iso(context.get("generated_at")),
-        "labels": context.get("labels", {}),
     }

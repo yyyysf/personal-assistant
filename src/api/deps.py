@@ -28,10 +28,6 @@ def _format_date(value: date | None, fmt: str = "%Y-%m-%d") -> str:
     return value.strftime(fmt) if value else "—"
 
 
-def _priority_label(value: str) -> str:
-    return {"high": "高", "medium": "中", "low": "低"}.get(value, value)
-
-
 def _simple_markdown(text: str) -> Markup:
     """先转义再做极简 Markdown 渲染，避免 LLM 输出注入 HTML。"""
     escaped = html.escape(text or "")
@@ -78,15 +74,12 @@ def _simple_markdown(text: str) -> Markup:
 
 templates.env.filters["dt"] = _format_dt
 templates.env.filters["d"] = _format_date
-templates.env.filters["priority"] = _priority_label
 templates.env.filters["md"] = _simple_markdown
 templates.env.globals["app_name"] = settings.app_name
 templates.env.globals["current_year"] = today().year
 
 NAV_GROUPS = [
     {"key": "dashboard", "href": "/", "label": "首页仪表盘", "icon": "◉"},
-    {"key": "todo", "href": "/todo", "label": "任务管理", "icon": "✓"},
-    {"key": "schedule", "href": "/schedule", "label": "日程时间", "icon": "◷"},
     {"key": "research", "href": "/research", "label": "科研论文", "icon": "◈"},
     {"key": "reading", "href": "/reading", "label": "书单阅读", "icon": "▤"},
     {"key": "news", "href": "/news", "label": "前沿资讯", "icon": "◎"},

@@ -104,7 +104,6 @@
   background: var(--surface); padding: 3px; border-radius: 10px;
 }
 .list-card:hover .hover-actions, .list-card:focus-within .hover-actions { opacity: 1; transform: none; }
-.task-card:hover .hover-actions, .task-card:focus-within .hover-actions { opacity: 1; transform: none; }
 .list-card-head { display: flex; align-items: flex-start; gap: 10px; padding-right: 76px; }
 .list-card-head h3 { margin: 0; font-size: 1rem; line-height: 1.4; }
 .list-card-meta { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; color: var(--text-2); font-size: 0.82rem; }
@@ -311,10 +310,6 @@
   box-shadow: 0 1px 5px rgba(15, 23, 42, 0.12);
 }
 
-/* 看板卡片交互 */
-.task-card { position: relative; cursor: pointer; }
-.task-card .task-title { padding-right: 56px; }
-
 /* 学习卡片 */
 .learning-item .learning-item-head { padding-right: 64px; }
 .guide-links { margin-top: 9px; }
@@ -515,54 +510,8 @@
   .log-item.list-card { padding-right: 16px; }
   .source-row { flex-direction: column; }
   .source-edit { width: 100%; }
-  .task-card .task-title { padding-right: 0; }
   .hover-actions { position: static; opacity: 1; transform: none; margin-bottom: 8px; background: none; padding: 0; }
   .detail-grid { grid-template-columns: 88px 1fr; }
-}
-
-/* ---------- 全局专注计时条 ---------- */
-.timer-banner {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 120;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 18px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface-solid);
-  box-shadow: var(--shadow-sm);
-  font-size: 13px;
-}
-.timer-banner[hidden] { display: none; }
-.timer-banner-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--danger);
-  animation: timer-pulse 1.4s ease-in-out infinite;
-}
-.timer-banner.is-paused .timer-banner-dot { background: var(--warning); animation: none; }
-.timer-banner-label { color: var(--muted); white-space: nowrap; }
-.timer-banner strong { font-variant-numeric: tabular-nums; letter-spacing: 0.03em; }
-.timer-banner-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-}
-#timer-banner-open { margin-left: auto; }
-@keyframes timer-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.25; }
-}
-@media (max-width: 760px) {
-  .timer-banner { flex-wrap: wrap; padding: 6px 12px; font-size: 12px; }
-  .timer-banner-title { flex: 1 1 100%; order: 5; }
-  #timer-banner-open { margin-left: auto; }
 }
 
 /* ---------- 旅程游记 ---------- */

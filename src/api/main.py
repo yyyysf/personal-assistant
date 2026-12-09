@@ -19,8 +19,6 @@ from src.api.routes import (
     news,
     reading,
     research,
-    schedule,
-    todo,
     travel,
 )
 from src.core.config import BASE_DIR, settings
@@ -46,7 +44,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title=settings.app_name,
-    description="私人网页智能助手：科研、学习、阅读、资讯、旅游与任务管理",
+    description="私人网页智能助手：科研、学习、阅读、资讯与旅游",
     version="0.1.0",
     debug=settings.debug,
     lifespan=lifespan,
@@ -61,8 +59,6 @@ app.mount("/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
 
 app.include_router(dashboard.router)
 app.include_router(categories.router)
-app.include_router(todo.router)
-app.include_router(schedule.router)
 app.include_router(research.router)
 app.include_router(reading.router)
 app.include_router(news.router)

@@ -1,7 +1,7 @@
 [project]
 name = "my-private-assistant"
 version = "0.1.0"
-description = "私人网页智能助手：科研、学习、阅读、资讯、旅游与任务管理"
+description = "私人网页智能助手：科研、学习、阅读、资讯与旅游"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",
