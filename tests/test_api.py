@@ -5,7 +5,15 @@ import json
 from sqlalchemy import select
 
 from src.core.db import SessionLocal
-from src.models import Journey, JourneyPlace, Place, TravelPlaceCandidate
+from src.models import (
+    Journey,
+    JourneyPlace,
+    LearningItem,
+    LearningTrack,
+    Paper,
+    Place,
+    TravelPlaceCandidate,
+)
 
 
 def test_health_and_dashboard(client):
@@ -30,6 +38,86 @@ def test_dashboard_stats_shape(client):
     assert "week_activity" in body
     assert "todo" not in body
     assert all(ring["key"] != "todo" for ring in body["rings"])
+
+
+def test_research_categories_and_manual_item(client):
+    page = client.get("/research")
+    assert page.status_code == 200
+    for label in ("智能体学习", "前沿推荐"):
+        assert label in page.text
+    assert "毕设项目" not in page.text
+
+    created = client.post(
+        "/research/papers/new",
+        data={
+            "title": "智能体学习资料",
+            "url": "https://example.com/agent",
+            "summary": "从零开始理解 Agent 循环",
+            "category": "agent",
+            "tags": "Agent,学习",
+        },
+    )
+    assert created.status_code == 200
+    with SessionLocal() as db:
+        paper = db.scalars(select(Paper).order_by(Paper.id.desc())).first()
+        assert paper.title == "智能体学习资料"
+        assert paper.category == "agent"
+        assert paper.source == "manual"
+        paper_id = paper.id
+
+    agent_page = client.get("/research?category=agent")
+    assert "智能体学习资料" in agent_page.text
+    frontier_page = client.get("/research?category=frontier")
+    assert "智能体学习资料" not in frontier_page.text
+
+    edit_form = client.get(f"/research/papers/{paper_id}/edit")
+    assert edit_form.status_code == 200
+    assert "tag-picker" in edit_form.text
+    assert "智能体学习" in edit_form.text
+
+
+def test_agent_learning_roadmap_toggle(client):
+    page = client.get("/research?category=agent")
+    assert page.status_code == 200
+    assert "第 1 周" in page.text
+    assert "Day 1" in page.text
+    assert "学习助手" in page.text
+    assert "Zotero" not in page.text
+
+    with SessionLocal() as db:
+        track = db.scalar(select(LearningTrack).where(LearningTrack.category == "agent"))
+        assert track is not None
+        assert len(track.items) == 20
+        item_id = track.items[0].id
+
+    toggled = client.post(f"/research/agent/items/{item_id}/toggle")
+    assert toggled.status_code == 200
+    assert "已完成 ✓" in toggled.text
+    with SessionLocal() as db:
+        item = db.get(LearningItem, item_id)
+        assert item.status == "done"
+        assert item.completed_at is not None
+
+
+def test_agent_chat_api_without_key_returns_fallback(client):
+    response = client.post(
+        "/api/v1/agent/chat",
+        json={"messages": [{"role": "user", "content": "Day 1 应该怎么开始？"}]},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ok"] is True
+    assert body["data"]["source"] == "fallback"
+    assert "未配置 DEEPSEEK_API_KEY" in body["data"]["answer"]
+
+    empty = client.post("/api/v1/agent/chat", json={"messages": []})
+    assert empty.status_code == 422
+
+
+def test_book_form_renders_tag_picker(client):
+    response = client.get("/reading/books/new")
+    assert response.status_code == 200
+    assert "tag-picker" in response.text
 
 
 def test_all_pages_render(client):

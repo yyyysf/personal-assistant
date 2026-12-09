@@ -1,0 +1,32 @@
+<section class="panel agent-chat" x-data="agentChat()">
+  <header class="panel-head">
+    <div>
+      <h2>学习助手</h2>
+      <p class="panel-sub">围绕 4 周路线提问，历史保存在本机浏览器</p>
+    </div>
+    <button class="btn btn-tiny btn-ghost" type="button" @click="clear()">清空</button>
+  </header>
+
+  <div class="agent-chat-messages" x-ref="messages">
+    <template x-for="(message, index) in messages" :key="index">
+      <div class="agent-chat-message" :class="'is-' + message.role">
+        <div class="agent-chat-bubble" x-text="message.content"></div>
+      </div>
+    </template>
+    <div class="agent-chat-empty" x-show="!messages.length">
+      问点什么，比如：Day 2 的工具调用怎么写？RAG 的 RRF 怎么实现？
+    </div>
+    <div class="agent-chat-loading" x-show="loading">正在思考…</div>
+    <div class="alert alert-error" x-show="error" x-text="error"></div>
+  </div>
+
+  <form class="agent-chat-form" @submit.prevent="send()">
+    <textarea x-model="input" rows="3" maxlength="2000" required
+              placeholder="输入问题，Ctrl+Enter 发送"
+              @keydown.ctrl.enter.prevent="send()"></textarea>
+    <div class="action-row">
+      <button class="btn btn-primary" type="submit" :disabled="loading || !input.trim()">发送</button>
+      <span class="muted-sm" x-show="loading">正在调用模型…</span>
+    </div>
+  </form>
+</section>

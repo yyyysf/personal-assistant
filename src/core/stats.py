@@ -143,7 +143,9 @@ def week_activity(db: Session) -> dict:
 
 def learning_summary(db: Session) -> dict:
     """视频与音乐合并为一个学习视图，进度按全部学习项掌握度加权。"""
-    tracks = db.scalars(select(LearningTrack).order_by(LearningTrack.id)).all()
+    tracks = db.scalars(
+        select(LearningTrack).where(LearningTrack.category != "agent").order_by(LearningTrack.id)
+    ).all()
     items = [item for track in tracks for item in track.items]
     total = len(items)
     progress = round(sum(item.mastery for item in items) / total) if total else 0
@@ -181,7 +183,6 @@ def ring_data(db: Session) -> list[dict]:
     books_done = _count(db, Book, Book.status == "finished")
     places_total = _count(db, Place)
     places_visited = _count(db, Place, Place.point_status == "visited")
-    learning = learning_summary(db)
 
     def pct(done: int, total: int) -> int:
         return round(done * 100 / total) if total else 0
@@ -192,12 +193,6 @@ def ring_data(db: Session) -> list[dict]:
             "label": "论文阅读",
             "value": pct(papers_read, papers_total),
             "detail": f"{papers_read}/{papers_total}",
-        },
-        {
-            "key": "learning",
-            "label": "业余学习",
-            "value": learning["progress"],
-            "detail": f"{learning['done_count']}/{learning['total_count']} 项完成",
         },
         {
             "key": "reading",
@@ -262,7 +257,10 @@ def weekly_review_payload(db: Session) -> dict:
     start_dt = week_start_dt()
     end_dt = week_end_dt()
     learning_done = db.scalars(
-        select(LearningItem).where(
+        select(LearningItem)
+        .join(LearningTrack, LearningItem.track_id == LearningTrack.id)
+        .where(
+            LearningTrack.category != "agent",
             LearningItem.completed_at.is_not(None),
             LearningItem.completed_at >= start_dt,
             LearningItem.completed_at < end_dt,

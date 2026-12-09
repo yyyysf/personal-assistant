@@ -6,7 +6,15 @@ from sqlalchemy import inspect, select, text
 
 from src.core.db import SessionLocal, engine
 from src.core.logging import get_logger
-from src.models import Book, Category, LearningItem, Paper, Place
+from src.models import (
+    PAPER_CATEGORIES,
+    PAPER_SOURCES,
+    Book,
+    Category,
+    LearningItem,
+    Paper,
+    Place,
+)
 
 logger = get_logger(__name__)
 
@@ -16,6 +24,8 @@ COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("title_zh", "VARCHAR(500) DEFAULT ''"),
         ("favorite", "BOOLEAN DEFAULT 0"),
         ("read_at", "DATETIME"),
+        ("category", "VARCHAR(20) DEFAULT 'frontier'"),
+        ("source", "VARCHAR(20) DEFAULT 'arxiv'"),
     ],
     "books": [
         ("category", "VARCHAR(60) DEFAULT ''"),
@@ -29,7 +39,10 @@ COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("favorite", "BOOLEAN DEFAULT 0"),
     ],
     "learning_tracks": [("guide_urls", "TEXT DEFAULT '[]'")],
-    "learning_items": [("resource_urls", "TEXT DEFAULT '[]'")],
+    "learning_items": [
+        ("resource_urls", "TEXT DEFAULT '[]'"),
+        ("phase", "VARCHAR(60) DEFAULT ''"),
+    ],
     "places": [
         ("date_mode", "VARCHAR(20) DEFAULT 'single'"),
         ("visit_end_date", "DATE"),
@@ -96,6 +109,10 @@ def _backfill() -> None:
         for paper in db.scalars(select(Paper)).all():
             if paper.read_status == "read" and paper.read_at is None:
                 paper.read_at = paper.fetched_at
+            if paper.category not in PAPER_CATEGORIES:
+                paper.category = "frontier"
+            if paper.source not in PAPER_SOURCES:
+                paper.source = "arxiv"
         for book in db.scalars(select(Book)).all():
             if book.status == "finished" and book.finished_at is None:
                 book.finished_at = book.created_at

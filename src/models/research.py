@@ -1,11 +1,21 @@
-"""科研板块：arXiv 论文与阅读笔记。"""
+"""科研板块：arXiv 论文与管理资料。"""
 
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import Boolean, Date, DateTime, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
 
 from src.core.db import Base, TimestampMixin
+
+PAPER_CATEGORIES = {
+    "agent": "智能体学习",
+    "frontier": "前沿推荐",
+}
+
+PAPER_SOURCES = {
+    "arxiv": "arXiv",
+    "manual": "手动添加",
+}
 
 
 class Paper(Base, TimestampMixin):
@@ -28,6 +38,8 @@ class Paper(Base, TimestampMixin):
     title_zh: Mapped[str] = mapped_column(String(500), default="")
     favorite: Mapped[bool] = mapped_column(Boolean, default=False)
     read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    category: Mapped[str] = mapped_column(String(20), default="frontier", index=True)
+    source: Mapped[str] = mapped_column(String(20), default="arxiv")
 
     @property
     def tag_list(self) -> list[str]:
@@ -37,17 +49,10 @@ class Paper(Base, TimestampMixin):
     def display_title(self) -> str:
         return self.title_zh or self.title
 
-    notes: Mapped[list["PaperNote"]] = relationship(
-        back_populates="paper", cascade="all, delete-orphan"
-    )
+    @property
+    def category_label(self) -> str:
+        return PAPER_CATEGORIES.get(self.category, self.category)
 
-
-class PaperNote(Base, TimestampMixin):
-    __tablename__ = "paper_notes"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    paper_id: Mapped[int] = mapped_column(ForeignKey("papers.id"), index=True)
-    content: Mapped[str] = mapped_column(Text, default="")
-    source: Mapped[str] = mapped_column(String(40), default="manual")
-
-    paper: Mapped[Paper] = relationship(back_populates="notes")
+    @property
+    def source_label(self) -> str:
+        return PAPER_SOURCES.get(self.source, self.source)

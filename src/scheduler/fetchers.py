@@ -6,7 +6,7 @@ from typing import Any
 
 import feedparser
 import httpx
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from src.core.config import settings
@@ -24,7 +24,7 @@ logger = get_logger(__name__)
 
 ARXIV_API = "https://export.arxiv.org/api/query"
 USER_AGENT = "MyPrivateAssistant/0.1 (personal research helper)"
-LLM_SUMMARY_LIMIT = 8
+LLM_SUMMARY_LIMIT = 10
 MAX_RSS_PER_FEED = 12
 
 
@@ -42,6 +42,41 @@ def _parse_dt(value: Any) -> datetime | None:
         return parsed
     except (TypeError, ValueError):
         return None
+
+
+def purge_stale_frontier_papers(
+    db: Session,
+    keep_arxiv_ids: set[str] | None = None,
+    max_keep: int | None = None,
+) -> int:
+    """清理前沿论文，最多保留最新 max_keep 篇。
+
+    保留：本轮 arXiv feed 返回的论文、收藏、已导入 Zotero、已读、手动添加的资料；
+    其余 arXiv 前沿论文按抓取时间倒序，只保留最新 max_keep 篇。
+    """
+    limit = max_keep if max_keep is not None else settings.arxiv_max_results
+    stmt = (
+        select(Paper)
+        .where(
+            Paper.category == "frontier",
+            Paper.source == "arxiv",
+            Paper.favorite.isnot(True),
+            Paper.imported_to_zotero.isnot(True),
+            or_(Paper.read_status.is_(None), Paper.read_status != "read"),
+        )
+        .order_by(Paper.fetched_at.desc(), Paper.id.desc())
+    )
+    candidates = db.scalars(stmt).all()
+    keep = keep_arxiv_ids or set()
+    ordered = sorted(candidates, key=lambda paper: paper.arxiv_id not in keep)
+    stale = ordered[limit:]
+    if not stale:
+        return 0
+    for paper in stale:
+        db.delete(paper)
+    db.commit()
+    logger.info("清理前沿论文 %s 篇（最多保留 %s 篇）", len(stale), limit)
+    return len(stale)
 
 
 def fetch_arxiv(db: Session, max_results: int | None = None) -> dict:
@@ -74,10 +109,14 @@ def fetch_arxiv(db: Session, max_results: int | None = None) -> dict:
     existing_ids = set(db.scalars(select(Paper.arxiv_id)).all())
     created = 0
     llm_budget = LLM_SUMMARY_LIMIT
+    feed_ids: set[str] = set()
     for entry in feed.entries:
         raw_id = str(entry.get("id", ""))
         arxiv_id = raw_id.rsplit("/", 1)[-1].split("v")[0]
-        if not arxiv_id or arxiv_id in existing_ids:
+        if not arxiv_id:
+            continue
+        feed_ids.add(arxiv_id)
+        if arxiv_id in existing_ids:
             continue
         title = _clean(entry.get("title", "未命名论文"))
         abstract = _clean(entry.get("summary", ""))
@@ -107,6 +146,8 @@ def fetch_arxiv(db: Session, max_results: int | None = None) -> dict:
                 published_at=published,
                 fetched_at=datetime.now(),
                 tags=tags[:200],
+                category="frontier",
+                source="arxiv",
                 published_date=published.date() if published else None,
             )
         )
@@ -114,12 +155,17 @@ def fetch_arxiv(db: Session, max_results: int | None = None) -> dict:
         created += 1
 
     db.commit()
-    logger.info("arXiv 抓取完成：新增 %s 篇", created)
+    purged = purge_stale_frontier_papers(db, feed_ids) if feed.entries else 0
+    logger.info("arXiv 抓取完成：新增 %s 篇，清理历史论文 %s 篇", created, purged)
+    message = f"arXiv 抓取完成，新增 {created} 篇论文"
+    if purged:
+        message += f"，清理历史论文 {purged} 篇"
     return {
         "ok": True,
         "created": created,
+        "purged": purged,
         "fetched": len(feed.entries),
-        "message": f"arXiv 抓取完成，新增 {created} 篇论文",
+        "message": message,
     }
 
 

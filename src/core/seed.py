@@ -53,6 +53,7 @@ def seed_demo_data(db: Session) -> None:
             published_at=_at(current_day, 6),
             fetched_at=_at(current_day, 8, 5),
             tags="RAG,Agent,科研",
+            category="agent",
             published_date=current_day,
         ),
         Paper(
@@ -72,6 +73,7 @@ def seed_demo_data(db: Session) -> None:
             published_at=_at(current_day, 5),
             fetched_at=_at(current_day, 8, 5),
             tags="Audio,MusicGen,生成模型",
+            category="frontier",
             published_date=current_day,
         ),
         Paper(
@@ -87,11 +89,62 @@ def seed_demo_data(db: Session) -> None:
             published_at=_at(days_ago(1), 7),
             fetched_at=_at(days_ago(1), 8, 6),
             tags="Video,WorldModel",
+            category="frontier",
             read_status="read",
             published_date=days_ago(1),
         ),
     ]
     db.add_all(papers)
+
+    resources = [
+        Paper(
+            arxiv_id="manual-agent-roadmap",
+            title="智能体开发 4 周学习路线",
+            summary=(
+                "第 1 周：LLM 调用、工具调用、Agent 循环；第 2 周：RAG 与混合检索"
+                "（BM25 + 向量 + RRF）；第 3 周：MCP、教师画像与匹配 v1；"
+                "第 4 周：图谱、编排、评测与 LobeHub 走读。"
+            ),
+            category="agent",
+            source="manual",
+            tags="Agent,学习路线,4周",
+            published_at=_at(current_day, 9),
+            fetched_at=_at(current_day, 9),
+            published_date=current_day,
+        ),
+        Paper(
+            arxiv_id="manual-agent-runtime-example",
+            title="LobeHub Agent Runtime 最小工具调用示例",
+            summary=(
+                "重点看 packages/agent-runtime/examples/tools-calling.ts："
+                "SimpleAgent.runner 如何在 call_llm、call_tool、tool_result 之间切换，"
+                "以及工具结果如何回填 messages。本地文件："
+                "D:/program/njupt-lobehub-agent/packages/agent-runtime/examples/tools-calling.ts"
+            ),
+            category="agent",
+            source="manual",
+            tags="Agent,Runtime,LobeHub",
+            published_at=_at(current_day, 9),
+            fetched_at=_at(current_day, 9),
+            published_date=current_day,
+        ),
+        Paper(
+            arxiv_id="manual-mcp-spec",
+            title="Model Context Protocol 官方文档",
+            summary=(
+                "了解 tools / resources / prompts、stdio 与 Streamable HTTP、"
+                "工具 schema、客户端与服务端生命周期，以及 MCP 的鉴权方式。"
+            ),
+            url="https://modelcontextprotocol.io/specification",
+            category="agent",
+            source="manual",
+            tags="MCP,协议,文档",
+            published_at=_at(current_day, 9),
+            fetched_at=_at(current_day, 9),
+            published_date=current_day,
+        ),
+    ]
+    db.add_all(resources)
 
     news = [
         NewsItem(

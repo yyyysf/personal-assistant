@@ -1,40 +1,27 @@
 {% extends "base.html" %}
-{% block title %}科研论文 · Private Assistant{% endblock %}
-{% block page_title %}科研论文{% endblock %}
-{% block subtitle %}arXiv cs.AI 每日推荐 · 中文摘要 · Zotero 入库 · 文献复盘{% endblock %}
+{% block title %}科研学习 · Private Assistant{% endblock %}
+{% block page_title %}科研学习{% endblock %}
+{% block subtitle %}智能体学习 · 前沿论文推荐{% endblock %}
 
 {% block content %}
-<section class="page-actions">
-  <div class="page-actions-copy">
-    <h2>让论文从「收藏」走向「读懂」</h2>
-    <p>抓取今日 arXiv 大模型方向论文，生成中文标题与摘要后一键导入 Zotero，并沉淀阅读笔记。</p>
-  </div>
-  <form
-    hx-post="/research/fetch"
-    hx-target="#research-list"
-    hx-swap="outerHTML"
-    hx-disabled-elt="find button"
-    hx-indicator="#fetch-loading">
-    <input type="hidden" name="read" value="{{ filters.read }}">
-    <input type="hidden" name="zotero" value="{{ filters.zotero }}">
-    <input type="hidden" name="tag" value="{{ filters.tag }}">
-    <input type="hidden" name="favorite" value="{{ filters.favorite }}">
-    <input type="hidden" name="q" value="{{ filters.q }}">
-    <input type="hidden" name="page" value="1">
-    <button class="btn btn-primary" type="submit">抓取今日论文</button>
-    <span id="fetch-loading" class="loading-line htmx-indicator">正在请求 arXiv 并生成中文摘要…</span>
-  </form>
-</section>
+<nav class="view-tabs" aria-label="科研二级分类">
+  <a href="/research?category=agent" class="{{ 'is-active' if filters.category == 'agent' }}">智能体学习 {{ agent_total }}</a>
+  <a href="/research?category=frontier" class="{{ 'is-active' if filters.category == 'frontier' }}">前沿推荐 {{ category_counts['frontier'] }}</a>
+</nav>
 
+
+{% if filters.category == 'frontier' %}
 <div class="inline-stats stat-strip">
-  <span><strong>{{ stats.total }}</strong> 论文总数</span>
+  <span><strong>{{ stats.total }}</strong> 资料总数</span>
   <span><strong>{{ stats.read }}</strong> 已读</span>
   <span><strong>{{ stats.imported }}</strong> 已入 Zotero</span>
-  <span><strong>{{ stats.notes }}</strong> 条阅读笔记</span>
 </div>
+{% endif %}
 
+{% if filters.category == 'frontier' %}
 <form class="filter-bar" hx-get="/research/list" hx-target="#research-list" hx-swap="outerHTML"
       hx-trigger="change, submit">
+  <input type="hidden" name="category" value="{{ filters.category }}">
   <label class="field">
     <span>阅读状态</span>
     <select name="read">
@@ -70,9 +57,14 @@
   </label>
   <div class="filter-actions">
     <button class="btn btn-primary" type="submit">筛选</button>
-    <a class="btn btn-ghost" href="/research">重置</a>
+    <a class="btn btn-ghost" href="/research?category=frontier">重置</a>
   </div>
 </form>
+{% endif %}
 
+{% if filters.category == 'agent' %}
+{% include "partials/agent_roadmap.html" %}
+{% else %}
 {% include "partials/research_list.html" %}
+{% endif %}
 {% endblock %}

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from src.api.common import LEARNING_LABELS, ensure_track, recalculate_progress
 from src.api.deps import get_db
 from src.api.schemas import (
+    AgentChatRequest,
     BookCreate,
     BookUpdate,
     CategoryCreate,
@@ -19,7 +20,6 @@ from src.api.schemas import (
     LearningItemCreate,
     LearningItemUpdate,
     LearningLogCreate,
-    PaperNoteCreate,
     PlaceCreate,
     PlaceUpdate,
 )
@@ -30,7 +30,6 @@ from src.api.serializers import (
     learning_item_to_dict,
     learning_log_to_dict,
     news_to_dict,
-    paper_note_to_dict,
     paper_to_dict,
     place_to_dict,
     reading_note_to_dict,
@@ -44,9 +43,14 @@ from src.core.taxonomy import CATEGORY_MODEL, clear_category, rename_category
 from src.core.time_utils import today
 from src.core.xhs import XhsParseError, import_notes
 from src.core.zotero import ZoteroError, import_paper
-from src.llm.assistant import generate_learning_plan, summarize_paper
+from src.llm.assistant import (
+    answer_agent_conversation,
+    generate_learning_plan,
+    summarize_paper,
+)
 from src.mcp_host.manager import MCPHostError, mcp_host
 from src.models import (
+    PAPER_CATEGORIES,
     Book,
     Category,
     FeedSource,
@@ -55,7 +59,6 @@ from src.models import (
     NewsDigest,
     NewsItem,
     Paper,
-    PaperNote,
     Place,
     ReadingNote,
 )
@@ -104,6 +107,13 @@ def system_status() -> dict:
             "mcp": mcp_host.status(),
         }
     )
+
+
+@router.post("/agent/chat")
+def agent_chat(payload: AgentChatRequest) -> dict:
+    messages = [{"role": item.role, "content": item.content} for item in payload.messages]
+    answer, source = answer_agent_conversation(messages)
+    return ok({"answer": answer, "source": source})
 
 
 @router.get("/categories")
@@ -261,13 +271,16 @@ def dashboard_review(db: Session = Depends(get_db)) -> dict:
 def list_papers(
     limit: int = Query(30, ge=1, le=200),
     read_status: str = Query(""),
+    category: str = Query(""),
     db: Session = Depends(get_db),
 ) -> dict:
     stmt = select(Paper)
     if read_status:
         stmt = stmt.where(Paper.read_status == read_status)
+    if category in PAPER_CATEGORIES:
+        stmt = stmt.where(Paper.category == category)
     papers = db.scalars(stmt.order_by(Paper.fetched_at.desc()).limit(limit)).all()
-    return ok([paper_to_dict(paper, include_notes=True) for paper in papers])
+    return ok([paper_to_dict(paper) for paper in papers])
 
 
 @router.post("/papers/fetch")
@@ -311,18 +324,6 @@ def update_paper(
         paper.read_status = _validate_status(read_status, {"read", "unread"}, "read_status")
     db.commit()
     return ok(paper_to_dict(paper), "论文状态已更新")
-
-
-@router.post("/papers/{paper_id}/notes")
-def add_paper_note(paper_id: int, payload: PaperNoteCreate, db: Session = Depends(get_db)) -> dict:
-    paper = db.get(Paper, paper_id)
-    if paper is None:
-        raise HTTPException(status_code=404, detail="论文不存在")
-    note = PaperNote(paper_id=paper_id, content=payload.content)
-    db.add(note)
-    db.commit()
-    db.refresh(note)
-    return ok(paper_note_to_dict(note), "笔记已保存")
 
 
 @router.get("/books")

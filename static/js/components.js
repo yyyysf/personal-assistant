@@ -115,6 +115,136 @@
   });
 
   document.addEventListener('alpine:init', function () {
+    Alpine.data('tagPicker', function (initial, existing, colors, multiple) {
+      return {
+        tags: (initial || '').split(',').map(function (tag) { return tag.trim(); }).filter(Boolean),
+        draft: '',
+        open: false,
+        multiple: !!multiple,
+        existing: existing || [],
+        colors: colors || {},
+        colorFor: function (tag) {
+          return this.colors[(tag || '').toLowerCase()] || '#A9C7E8';
+        },
+        get suggestions() {
+          var self = this;
+          var query = this.draft.trim().toLowerCase();
+          return this.existing.filter(function (tag) {
+            if (self.tags.indexOf(tag) !== -1) return false;
+            return !query || tag.toLowerCase().indexOf(query) !== -1;
+          });
+        },
+        add: function () {
+          var tag = this.draft.trim();
+          if (tag && this.multiple) {
+            if (this.tags.indexOf(tag) === -1) this.tags.push(tag);
+          } else if (tag) {
+            this.tags = [tag];
+          }
+          this.draft = '';
+          if (!this.multiple) this.open = false;
+        },
+        remove: function (tag) {
+          this.tags = this.tags.filter(function (item) { return item !== tag; });
+        },
+        pick: function (tag) {
+          if (this.multiple) {
+            if (this.tags.indexOf(tag) === -1) this.tags.push(tag);
+          } else {
+            this.tags = [tag];
+          }
+          this.draft = '';
+          if (!this.multiple) this.open = false;
+        }
+      };
+    });
+
+    Alpine.data('agentChat', function () {
+      return {
+        messages: [],
+        input: '',
+        loading: false,
+        error: '',
+        init: function () {
+          try {
+            var saved = JSON.parse(localStorage.getItem('agent-chat-history') || '[]');
+            if (Array.isArray(saved)) this.messages = saved.slice(-20);
+          } catch (e) {
+            this.messages = [];
+          }
+          var self = this;
+          this.$nextTick(function () { self.scrollToBottom(); });
+        },
+        save: function () {
+          try {
+            localStorage.setItem(
+              'agent-chat-history',
+              JSON.stringify(this.messages.slice(-20))
+            );
+          } catch (e) {
+            // 隐私模式下 localStorage 可能不可用，忽略即可
+          }
+        },
+        scrollToBottom: function () {
+          var el = this.$refs.messages;
+          if (el) el.scrollTop = el.scrollHeight;
+        },
+        send: function () {
+          var text = this.input.trim();
+          if (!text || this.loading) return;
+          this.error = '';
+          this.messages.push({ role: 'user', content: text });
+          this.input = '';
+          this.loading = true;
+          this.save();
+
+          var self = this;
+          this.$nextTick(function () { self.scrollToBottom(); });
+          var history = this.messages
+            .filter(function (message) {
+              return message.role !== 'assistant' || message.source !== 'fallback';
+            })
+            .slice(-12)
+            .map(function (message) {
+              return { role: message.role, content: message.content };
+            });
+
+          fetch('/api/v1/agent/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ messages: history })
+          })
+            .then(function (response) { return response.json(); })
+            .then(function (payload) {
+              if (!payload.ok) throw new Error(payload.message || '请求失败');
+              self.messages.push({
+                role: 'assistant',
+                content: payload.data.answer,
+                source: payload.data.source
+              });
+              self.save();
+              self.$nextTick(function () { self.scrollToBottom(); });
+            })
+            .catch(function (err) {
+              self.error = err.message || '请求失败，请稍后重试';
+            })
+            .finally(function () {
+              self.loading = false;
+            });
+        },
+        clear: function () {
+          this.messages = [];
+          this.input = '';
+          this.error = '';
+          try {
+            localStorage.removeItem('agent-chat-history');
+          } catch (e) {
+            // 忽略隐私模式下的存储异常
+          }
+        }
+      };
+    });
+
     Alpine.data('urlList', function (initial) {
       var urls = Array.isArray(initial) ? initial.slice() : [];
       if (!urls.length) urls = [''];

@@ -471,7 +471,6 @@
 .paper-card .paper-head { padding-right: 64px; }
 .paper-title-en { margin-top: 2px; color: var(--text-2); font-size: 0.82rem; }
 .paper-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.note-item-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 
 /* 分类管理 */
 .category-rows { display: flex; flex-direction: column; gap: 8px; }
@@ -702,3 +701,60 @@
 .journal-form .muted-sm { font-size: 13px; line-height: 1.6; }
 .journal-form input::placeholder,
 .journal-form textarea::placeholder { font-size: 14px; opacity: 1; }
+
+/* ---------- 智能体学习路线 + 侧栏对话 ---------- */
+.agent-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(320px, 0.8fr);
+  gap: 20px;
+  align-items: start;
+}
+.agent-main, .agent-side { min-width: 0; }
+.agent-main { display: flex; flex-direction: column; gap: 20px; }
+.agent-side {
+  position: sticky;
+  top: 20px;
+  height: calc(100vh - 40px);
+  max-height: calc(100vh - 40px);
+}
+.agent-chat { display: flex; flex-direction: column; height: 100%; }
+.agent-chat-messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 2px;
+}
+.agent-chat-message { display: flex; }
+.agent-chat-message.is-user { justify-content: flex-end; }
+.agent-chat-bubble {
+  max-width: 88%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.agent-chat-message.is-user .agent-chat-bubble {
+  background: var(--accent);
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+.agent-chat-message.is-assistant .agent-chat-bubble {
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-bottom-left-radius: 4px;
+}
+.agent-chat-empty { color: var(--faint); font-size: 12.5px; padding: 8px 2px; }
+.agent-chat-loading { color: var(--muted); font-size: 12px; }
+.agent-chat-form { margin-top: 12px; flex: 0 0 auto; }
+.agent-chat-form textarea { width: 100%; }
+@media (max-width: 1024px) {
+  .agent-workspace { grid-template-columns: 1fr; }
+  .agent-side { position: static; height: auto; max-height: none; }
+  .agent-chat { height: auto; }
+  .agent-chat-messages { max-height: 420px; }
+}

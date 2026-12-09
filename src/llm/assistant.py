@@ -7,7 +7,7 @@ from typing import Any
 from src.core.config import settings
 from src.core.logging import get_logger
 from src.llm import prompts
-from src.llm.client import LLMError, LLMNotConfigured, chat
+from src.llm.client import LLMError, LLMNotConfigured, chat, chat_messages
 
 logger = get_logger(__name__)
 
@@ -37,6 +37,32 @@ def _extract_json(text: str) -> Any:
             except json.JSONDecodeError:
                 continue
     return None
+
+
+def answer_agent_conversation(messages: list[dict[str, str]]) -> tuple[str, str]:
+    """智能体学习侧栏对话，返回 (answer, source)。"""
+    if not is_available():
+        return (
+            "当前未配置 DEEPSEEK_API_KEY，无法调用模型。请在 .env 中填入 Key 后重启服务；"
+            "也可以先用页面上的 4 周路线自己推进。",
+            "fallback",
+        )
+    try:
+        text = chat_messages(
+            messages[-12:],
+            system=prompts.AGENT_TUTOR_SYSTEM,
+            temperature=0.3,
+            max_tokens=1200,
+        )
+        return (
+            text
+            or "模型这次没有返回内容。可以换个更具体的问法，"
+            "或在 .env 里把 DEEPSEEK_MODEL 换成 deepseek-chat 再试。",
+            "llm",
+        )
+    except (LLMNotConfigured, LLMError) as exc:
+        logger.info("智能体问答失败：%s", exc)
+        return f"模型调用失败：{exc}。请检查 DeepSeek 配置或网络后重试。", "fallback"
 
 
 def summarize_paper(title: str, abstract: str, authors: str = "") -> str:

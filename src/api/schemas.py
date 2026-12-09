@@ -1,6 +1,7 @@
 """API 请求体模型。"""
 
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -10,8 +11,13 @@ POINT_STATUSES = {"want", "visited"}
 POINT_CATEGORIES = {"景点", "美食", "住宿", "交通", "商场", "娱乐"}
 
 
-class PaperNoteCreate(BaseModel):
-    content: str = Field(min_length=1, max_length=5000)
+class AgentChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class AgentChatRequest(BaseModel):
+    messages: list[AgentChatMessage] = Field(min_length=1, max_length=20)
 
 
 class BookCreate(BaseModel):

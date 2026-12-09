@@ -4,7 +4,7 @@ from src.core.db import Base
 from src.models.learning import LearningItem, LearningLog, LearningTrack
 from src.models.news import FeedSource, NewsDigest, NewsItem
 from src.models.reading import Book, ReadingNote
-from src.models.research import Paper, PaperNote
+from src.models.research import PAPER_CATEGORIES, PAPER_SOURCES, Paper
 from src.models.review import WeeklyReview
 from src.models.taxonomy import Category
 from src.models.travel import (
@@ -46,8 +46,9 @@ __all__ = [
     "POINT_CATEGORY_DEFAULT_COLOR",
     "POINT_STATUS_COLORS",
     "POINT_STATUS_LABELS",
+    "PAPER_CATEGORIES",
+    "PAPER_SOURCES",
     "Paper",
-    "PaperNote",
     "Place",
     "ReadingNote",
     "TravelPlaceCandidate",

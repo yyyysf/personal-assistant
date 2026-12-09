@@ -11,7 +11,6 @@ from src.models import (
     NewsDigest,
     NewsItem,
     Paper,
-    PaperNote,
     Place,
     ReadingNote,
     WeeklyReview,
@@ -22,17 +21,7 @@ def _iso(value: Any) -> str | None:
     return value.isoformat() if value else None
 
 
-def paper_note_to_dict(note: PaperNote) -> dict:
-    return {
-        "id": note.id,
-        "paper_id": note.paper_id,
-        "content": note.content,
-        "source": note.source,
-        "created_at": _iso(note.created_at),
-    }
-
-
-def paper_to_dict(paper: Paper, include_notes: bool = False) -> dict:
+def paper_to_dict(paper: Paper) -> dict:
     payload = {
         "id": paper.id,
         "arxiv_id": paper.arxiv_id,
@@ -51,9 +40,11 @@ def paper_to_dict(paper: Paper, include_notes: bool = False) -> dict:
         "zotero_item_key": paper.zotero_item_key,
         "tags": [tag for tag in paper.tags.split(",") if tag.strip()],
         "read_status": paper.read_status,
+        "category": paper.category,
+        "category_label": paper.category_label,
+        "source": paper.source,
+        "source_label": paper.source_label,
     }
-    if include_notes:
-        payload["notes"] = [paper_note_to_dict(note) for note in paper.notes]
     return payload
 
 
@@ -128,6 +119,7 @@ def learning_item_to_dict(item: LearningItem) -> dict:
         "resource_urls": item.resource_url_list,
         "status": item.status,
         "mastery": item.mastery,
+        "phase": item.phase,
         "scheduled_date": _iso(item.scheduled_date),
         "completed_at": _iso(item.completed_at),
         "created_at": _iso(item.created_at),

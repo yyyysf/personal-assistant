@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     rss_fetch_hour: int = 8
     rss_fetch_minute: int = 40
     arxiv_categories: str = "cs.AI"
-    arxiv_max_results: int = 20
+    arxiv_max_results: int = 10
     rss_feeds: str = (
         "https://arxiv.org/rss/cs.AI,"
         "https://huggingface.co/blog/feed.xml,"
