@@ -1,48 +1,43 @@
 {% extends "base.html" %}
 {% block title %}前沿资讯 · Private Assistant{% endblock %}
 {% block page_title %}AI 前沿资讯{% endblock %}
-{% block subtitle %}RSS 聚合 · 中文摘要 · 时间线与历史简报{% endblock %}
+{% block subtitle %}模型雷达 · 智能体口碑 · Skills · 中文社区观点{% endblock %}
 
 {% block content %}
 <section class="page-actions">
   <div class="page-actions-copy">
     <h2>每天 10 分钟，跟上 AI 的节奏</h2>
-    <p>聚合 arXiv、Hugging Face、Hacker News 与实验室博客，生成带原链接的中文简报。</p>
+    <p>聚合 RSS、Hacker News 热帖、GitHub Skills 与 Hugging Face 趋势模型，翻译并归纳社区观点。</p>
   </div>
   <div class="action-row">
     <form hx-post="/news/fetch" hx-target="#news-content" hx-swap="outerHTML"
           hx-disabled-elt="find button" hx-indicator="#news-loading">
+      <input type="hidden" name="section" value="{{ filters.section }}">
       <input type="hidden" name="source" value="{{ filters.source }}">
       <input type="hidden" name="favorite" value="{{ filters.favorite }}">
       <input type="hidden" name="date_from" value="{{ filters.date_from }}">
       <input type="hidden" name="date_to" value="{{ filters.date_to }}">
       <input type="hidden" name="q" value="{{ filters.q }}">
-      <button class="btn btn-primary" type="submit">抓取最新资讯</button>
-    </form>
-    <form hx-post="/news/digest" hx-target="#news-content" hx-swap="outerHTML"
-          hx-disabled-elt="find button">
-      <input type="hidden" name="source" value="{{ filters.source }}">
-      <input type="hidden" name="favorite" value="{{ filters.favorite }}">
-      <input type="hidden" name="date_from" value="{{ filters.date_from }}">
-      <input type="hidden" name="date_to" value="{{ filters.date_to }}">
-      <input type="hidden" name="q" value="{{ filters.q }}">
-      <button class="btn btn-ghost" type="submit">生成今日简报</button>
+      <button class="btn btn-primary" type="submit">刷新资讯</button>
     </form>
     <button class="btn btn-ghost" type="button"
             data-modal-url="/news/sources" data-modal-title="订阅源设置">订阅源设置</button>
   </div>
 </section>
-<span id="news-loading" class="loading-line htmx-indicator">正在聚合 RSS 并生成简报…</span>
+<span id="news-loading" class="loading-line htmx-indicator">
+  正在抓取多源资讯、翻译并分析社区评论，可能需要 1 分钟左右…
+</span>
 
-<div class="inline-stats stat-strip">
-  <span><strong>{{ stats.total }}</strong> 资讯总数</span>
-  <span><strong>{{ stats.favorite }}</strong> 已收藏</span>
-  <span><strong>{{ stats.sources }}</strong> 个来源</span>
-  <span><strong>{{ stats.digests }}</strong> 份简报</span>
-</div>
+<nav class="view-tabs" aria-label="资讯栏目">
+  <a href="/news" class="{{ 'is-active' if not filters.section }}">全部 {{ section_counts.all }}</a>
+  {% for key, label in sections.items() %}
+  <a href="/news?section={{ key }}" class="{{ 'is-active' if filters.section == key }}">{{ label }} {{ section_counts[key] }}</a>
+  {% endfor %}
+</nav>
 
 <form class="filter-bar" hx-get="/news/content" hx-target="#news-content"
       hx-swap="outerHTML" hx-trigger="change, submit">
+  <input type="hidden" name="section" value="{{ filters.section }}">
   <label class="field">
     <span>来源</span>
     <select name="source">

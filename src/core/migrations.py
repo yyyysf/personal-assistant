@@ -37,6 +37,10 @@ COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("title_zh", "VARCHAR(500) DEFAULT ''"),
         ("comment_url", "VARCHAR(800) DEFAULT ''"),
         ("favorite", "BOOLEAN DEFAULT 0"),
+        ("section", "VARCHAR(20) DEFAULT 'other'"),
+        ("heat_score", "INTEGER DEFAULT 0"),
+        ("metrics", "TEXT DEFAULT '{}'"),
+        ("analysis", "TEXT DEFAULT ''"),
     ],
     "learning_tracks": [("guide_urls", "TEXT DEFAULT '[]'")],
     "learning_items": [

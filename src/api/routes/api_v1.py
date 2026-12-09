@@ -50,6 +50,7 @@ from src.llm.assistant import (
 )
 from src.mcp_host.manager import MCPHostError, mcp_host
 from src.models import (
+    NEWS_SECTIONS,
     PAPER_CATEGORIES,
     Book,
     Category,
@@ -62,7 +63,12 @@ from src.models import (
     Place,
     ReadingNote,
 )
-from src.scheduler.fetchers import build_daily_digest, fetch_arxiv, fetch_rss, refresh_news_summary
+from src.scheduler.fetchers import (
+    build_daily_digest,
+    fetch_arxiv,
+    fetch_news_daily,
+    refresh_news_summary,
+)
 from src.scheduler.review import generate_and_store_review
 from src.scheduler.runner import scheduler_status
 
@@ -396,10 +402,13 @@ def list_reading_notes(limit: int = Query(30, ge=1, le=200), db: Session = Depen
 @router.get("/news")
 def list_news(
     q: str = Query(""),
+    section: str = Query(""),
     limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
 ) -> dict:
     stmt = select(NewsItem)
+    if section in NEWS_SECTIONS:
+        stmt = stmt.where(NewsItem.section == section)
     if q.strip():
         pattern = f"%{q.strip()}%"
         stmt = stmt.where(NewsItem.title.ilike(pattern) | NewsItem.summary.ilike(pattern))
@@ -409,7 +418,7 @@ def list_news(
 
 @router.post("/news/fetch")
 def news_fetch(db: Session = Depends(get_db)) -> dict:
-    result = fetch_rss(db)
+    result = fetch_news_daily(db)
     return ok(result, result.get("message", ""))
 
 

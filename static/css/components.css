@@ -758,3 +758,37 @@
   .agent-chat { height: auto; }
   .agent-chat-messages { max-height: 420px; }
 }
+
+/* ---------- 前沿资讯：热度徽章与社区观点 ---------- */
+.badge-heat { background: var(--accent-soft); color: var(--accent); }
+.news-analysis {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.news-analysis summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  list-style: none;
+}
+.news-analysis summary::-webkit-details-marker { display: none; }
+.news-analysis summary::after { content: " ▾"; }
+.news-analysis[open] summary::after { content: " ▴"; }
+.news-verdict { margin: 8px 0 4px; font-weight: 600; color: var(--text); }
+.news-point { margin: 4px 0; color: var(--text-2); }
+.news-point-label {
+  display: inline-block;
+  min-width: 36px;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--surface-soft);
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+}
+.news-point-label.is-pro { background: rgba(52, 199, 89, 0.12); color: #248a3d; }
+.news-point-label.is-con { background: rgba(255, 59, 48, 0.12); color: #c1271b; }

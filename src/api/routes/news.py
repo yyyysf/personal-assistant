@@ -12,27 +12,35 @@ from src.api.deps import get_db, render, render_partial
 from src.api.pagination import paginate
 from src.core.config import settings
 from src.llm.assistant import translate_news_bilingual
-from src.models import FeedSource, NewsDigest, NewsItem
-from src.scheduler.fetchers import build_daily_digest, fetch_rss
+from src.models import NEWS_SECTIONS, FeedSource, NewsDigest, NewsItem
+from src.scheduler.fetchers import build_daily_digest, fetch_news_daily
 
 router = APIRouter()
 REFRESH = {"HX-Trigger": '{"list:refresh": true}'}
 MODAL_DONE = {"HX-Trigger": '{"modal:close": true, "list:refresh": true}'}
 
 
-def _stats(db: Session) -> dict:
-    return {
-        "total": db.scalar(select(func.count()).select_from(NewsItem)) or 0,
-        "favorite": db.scalar(
-            select(func.count()).select_from(NewsItem).where(NewsItem.favorite.is_(True))
+def _section_counts(db: Session) -> dict[str, int]:
+    counts = {"all": db.scalar(select(func.count()).select_from(NewsItem)) or 0}
+    for key in NEWS_SECTIONS:
+        counts[key] = (
+            db.scalar(select(func.count()).select_from(NewsItem).where(NewsItem.section == key))
+            or 0
         )
-        or 0,
-        "sources": db.scalar(select(func.count(func.distinct(NewsItem.source)))) or 0,
-        "digests": db.scalar(select(func.count()).select_from(NewsDigest)) or 0,
-    }
+    return counts
 
 
-def _filter_items(stmt, source: str, favorite: str, date_from: str, date_to: str, q: str):
+def _filter_items(
+    stmt,
+    section: str,
+    source: str,
+    favorite: str,
+    date_from: str,
+    date_to: str,
+    q: str,
+):
+    if section in NEWS_SECTIONS:
+        stmt = stmt.where(NewsItem.section == section)
     if source:
         stmt = stmt.where(NewsItem.source == source)
     if favorite:
@@ -60,15 +68,17 @@ def _filter_items(stmt, source: str, favorite: str, date_from: str, date_to: str
 
 def news_context(
     db: Session,
+    section: str = "",
     source: str = "",
     favorite: str = "",
     date_from: str = "",
     date_to: str = "",
     q: str = "",
     page: int = 1,
-    digest_page: int = 1,
 ) -> dict:
-    stmt = _filter_items(select(NewsItem), source, favorite, date_from, date_to, q)
+    if section not in NEWS_SECTIONS:
+        section = ""
+    stmt = _filter_items(select(NewsItem), section, source, favorite, date_from, date_to, q)
     page_data = paginate(
         db,
         stmt.order_by(
@@ -85,20 +95,15 @@ def news_context(
         {"date": key, "entries": entries} for key, entries in sorted(grouped.items(), reverse=True)
     ]
 
-    digest_page_data = paginate(
-        db, select(NewsDigest).order_by(NewsDigest.digest_date.desc()), digest_page
-    )
-    latest_digest = db.scalar(select(NewsDigest).order_by(NewsDigest.digest_date.desc()).limit(1))
-
     return {
         "timeline": timeline,
         "page_data": page_data,
-        "digest_page": digest_page_data,
-        "latest_digest": latest_digest,
         "sources": db.scalars(select(NewsItem.source).distinct().order_by(NewsItem.source)).all(),
         "feed_sources": db.scalars(select(FeedSource).order_by(FeedSource.id)).all(),
-        "stats": _stats(db),
+        "sections": NEWS_SECTIONS,
+        "section_counts": _section_counts(db),
         "filters": {
+            "section": section,
             "source": source,
             "favorite": favorite,
             "date_from": date_from,
@@ -113,25 +118,25 @@ def news_context(
 def _content_response(
     request: Request,
     db: Session,
+    section: str = "",
     source: str = "",
     favorite: str = "",
     date_from: str = "",
     date_to: str = "",
     q: str = "",
     page: int = 1,
-    digest_page: int = 1,
     notice: str = "",
     error: str = "",
 ) -> HTMLResponse:
     context = news_context(
         db,
+        section=section,
         source=source,
         favorite=favorite,
         date_from=date_from,
         date_to=date_to,
         q=q,
         page=page,
-        digest_page=digest_page,
     )
     context["notice"] = notice
     context["error"] = error
@@ -159,24 +164,24 @@ def _ensure_chinese(db: Session, item: NewsItem) -> None:
 @router.get("/news", response_class=HTMLResponse)
 def news_page(
     request: Request,
+    section: str = "",
     source: str = "",
     favorite: str = "",
     date_from: str = "",
     date_to: str = "",
     q: str = "",
     page: int = 1,
-    digest_page: int = 1,
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     context = news_context(
         db,
+        section=section,
         source=source,
         favorite=favorite,
         date_from=date_from,
         date_to=date_to,
         q=q,
         page=page,
-        digest_page=digest_page,
     )
     return render(request, "news.html", context, active="news")
 
@@ -184,51 +189,51 @@ def news_page(
 @router.get("/news/content", response_class=HTMLResponse)
 def news_content(
     request: Request,
+    section: str = "",
     source: str = "",
     favorite: str = "",
     date_from: str = "",
     date_to: str = "",
     q: str = "",
     page: int = 1,
-    digest_page: int = 1,
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     return _content_response(
         request,
         db,
+        section=section,
         source=source,
         favorite=favorite,
         date_from=date_from,
         date_to=date_to,
         q=q,
         page=page,
-        digest_page=digest_page,
     )
 
 
 @router.post("/news/fetch", response_class=HTMLResponse)
 def news_fetch(
     request: Request,
+    section: str = Form(""),
     source: str = Form(""),
     favorite: str = Form(""),
     date_from: str = Form(""),
     date_to: str = Form(""),
     q: str = Form(""),
     page: int = Form(1),
-    digest_page: int = Form(1),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
-    result = fetch_rss(db)
+    result = fetch_news_daily(db)
     return _content_response(
         request,
         db,
+        section=section,
         source=source,
         favorite=favorite,
         date_from=date_from,
         date_to=date_to,
         q=q,
         page=page,
-        digest_page=digest_page,
         notice=result.get("message", "") if result.get("ok") else "",
         error="" if result.get("ok") else result.get("message", "抓取失败"),
     )
@@ -237,26 +242,26 @@ def news_fetch(
 @router.post("/news/digest", response_class=HTMLResponse)
 def news_digest(
     request: Request,
+    section: str = Form(""),
     source: str = Form(""),
     favorite: str = Form(""),
     date_from: str = Form(""),
     date_to: str = Form(""),
     q: str = Form(""),
     page: int = Form(1),
-    digest_page: int = Form(1),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     message = build_daily_digest(db)
     return _content_response(
         request,
         db,
+        section=section,
         source=source,
         favorite=favorite,
         date_from=date_from,
         date_to=date_to,
         q=q,
         page=page,
-        digest_page=digest_page,
         notice=message or "今日暂无可生成简报的资讯",
     )
 

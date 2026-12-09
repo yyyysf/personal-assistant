@@ -146,11 +146,31 @@ def suggest_tags(title: str, abstract: str) -> str:
         return "arXiv,cs.AI"
 
 
-def generate_daily_digest(items: list[dict[str, str]]) -> str:
+def analyze_news_discussion(title: str, comments: str) -> dict:
+    """归纳 HN 评论中的社区观点，返回结构化字典；失败时返回空字典。"""
+    if not is_available() or not comments.strip():
+        return {}
+    try:
+        text = chat(
+            prompts.NEWS_ANALYSIS.format(title=title, comments=comments[:12000]),
+            system=prompts.SYSTEM_ASSISTANT,
+            temperature=0.2,
+            max_tokens=900,
+        )
+        data = _extract_json(text)
+        return data if isinstance(data, dict) else {}
+    except (LLMNotConfigured, LLMError, ValueError, TypeError) as exc:
+        logger.info("评论分析失败：%s", exc)
+        return {}
+
+
+def generate_daily_digest(items: list[dict[str, Any]]) -> str:
     if not items:
         return "今日暂无可聚合的资讯。"
     item_lines = "\n".join(
-        f"- [{item['source']}] {item['title']}\n  {item.get('summary', '')}" for item in items
+        f"- [{item.get('section', '')}][{item['source']}] {item['title']}"
+        f"（热度 {item.get('heat', 0)}）\n  {item.get('summary', '')}"
+        for item in items
     )
     try:
         return chat(

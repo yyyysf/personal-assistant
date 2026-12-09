@@ -81,8 +81,8 @@ templates.env.globals["current_year"] = today().year
 NAV_GROUPS = [
     {"key": "dashboard", "href": "/", "label": "首页仪表盘", "icon": "◉"},
     {"key": "research", "href": "/research", "label": "科研学习", "icon": "◈"},
-    {"key": "reading", "href": "/reading", "label": "书单阅读", "icon": "▤"},
     {"key": "news", "href": "/news", "label": "前沿资讯", "icon": "◎"},
+    {"key": "reading", "href": "/reading", "label": "书单阅读", "icon": "▤"},
     {"key": "travel", "href": "/travel", "label": "旅游规划", "icon": "⌖"},
 ]
 NAV_ITEMS = [item for group in NAV_GROUPS for item in (group.get("children") or [group])]
