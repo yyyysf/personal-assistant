@@ -8,7 +8,7 @@ from typing import Any
 
 import feedparser
 import httpx
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from src.core.config import settings
@@ -587,8 +587,31 @@ def analyze_hot_news(db: Session) -> int:
     return analyzed
 
 
+def prune_daily_news(db: Session) -> dict[str, int]:
+    """清理过期资讯：只保留今天抓取的条目和收藏，旧日报一并删除。"""
+    start_of_today = datetime.combine(today(), datetime.min.time())
+    items_deleted = max(
+        db.execute(
+            delete(NewsItem).where(
+                NewsItem.favorite.is_(False),
+                NewsItem.fetched_at < start_of_today,
+            )
+        ).rowcount
+        or 0,
+        0,
+    )
+    digests_deleted = max(
+        db.execute(delete(NewsDigest).where(NewsDigest.digest_date < today())).rowcount or 0,
+        0,
+    )
+    db.commit()
+    if items_deleted or digests_deleted:
+        logger.info("资讯清理：删除 %s 条旧资讯、%s 份旧日报", items_deleted, digests_deleted)
+    return {"items": items_deleted, "digests": digests_deleted}
+
+
 def fetch_news_daily(db: Session) -> dict:
-    """每日资讯流水线：多源抓取 → 中文翻译 → 评论分析 → 简报。"""
+    """每日资讯流水线：多源抓取 → 中文翻译 → 评论分析 → 清理旧资讯。"""
     steps = (
         ("RSS", fetch_rss),
         ("Hacker News", fetch_hn_news),
@@ -612,12 +635,17 @@ def fetch_news_daily(db: Session) -> dict:
 
     translated = translate_daily_news(db)
     analyzed = analyze_hot_news(db)
+    pruned = prune_daily_news(db)
 
     parts = [f"新增 {created} 条资讯"]
     if translated:
         parts.append(f"中文翻译 {translated} 条")
     if analyzed:
         parts.append(f"评论分析 {analyzed} 条")
+    if pruned["items"]:
+        parts.append(f"清理 {pruned['items']} 条旧资讯")
+    if pruned["digests"]:
+        parts.append(f"清理 {pruned['digests']} 份旧日报")
     if failures:
         parts.append(f"{len(failures)} 个源失败")
     return {
@@ -625,6 +653,7 @@ def fetch_news_daily(db: Session) -> dict:
         "created": created,
         "translated": translated,
         "analyzed": analyzed,
+        "pruned": pruned,
         "failures": failures,
         "details": results,
         "message": "资讯更新完成：" + "；".join(parts),

@@ -6,8 +6,8 @@ from sqlalchemy import select
 
 from src.core.db import SessionLocal
 from src.core.time_utils import today
-from src.models import Paper
-from src.scheduler.fetchers import purge_stale_frontier_papers
+from src.models import NewsDigest, NewsItem, Paper
+from src.scheduler.fetchers import prune_daily_news, purge_stale_frontier_papers
 
 
 def _yesterday() -> datetime:
@@ -100,3 +100,58 @@ def test_purge_is_idempotent_when_no_stale_papers():
         assert purge_stale_frontier_papers(db) == 0
         assert purge_stale_frontier_papers(db) == 0
         assert db.scalar(select(Paper).where(Paper.arxiv_id == "0002.0001")) is not None
+
+
+def _news(**overrides) -> NewsItem:
+    data = {
+        "source": "RSS",
+        "title": "测试资讯",
+        "link": "https://example.com/news",
+        "favorite": False,
+        "fetched_at": _yesterday(),
+        "digest_date": today() - timedelta(days=1),
+    }
+    data.update(overrides)
+    return NewsItem(**data)
+
+
+def test_prune_daily_news_keeps_today_and_favorites():
+    with SessionLocal() as db:
+        db.add_all(
+            [
+                _news(link="https://example.com/old"),
+                _news(link="https://example.com/old-favorite", favorite=True),
+                _news(
+                    link="https://example.com/today",
+                    fetched_at=_today_morning(),
+                    digest_date=today(),
+                ),
+                _news(
+                    link="https://example.com/today-favorite",
+                    favorite=True,
+                    fetched_at=_today_morning(),
+                    digest_date=today(),
+                ),
+                NewsDigest(
+                    digest_date=today() - timedelta(days=1),
+                    title="旧日报",
+                    content="",
+                ),
+                NewsDigest(digest_date=today(), title="今日日报", content=""),
+            ]
+        )
+        db.commit()
+
+        result = prune_daily_news(db)
+
+        assert result == {"items": 1, "digests": 1}
+        links = {item.link for item in db.scalars(select(NewsItem)).all()}
+        assert links == {
+            "https://example.com/old-favorite",
+            "https://example.com/today",
+            "https://example.com/today-favorite",
+        }
+        digest_dates = {digest.digest_date for digest in db.scalars(select(NewsDigest)).all()}
+        assert digest_dates == {today()}
+
+        assert prune_daily_news(db) == {"items": 0, "digests": 0}
